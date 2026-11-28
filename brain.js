@@ -9,6 +9,7 @@ const FALLBACK_MODEL = process.env.JARVIS_FALLBACK_MODEL || 'openai/gpt-oss-20b'
 const SLOW_MS = Number(process.env.JARVIS_LLM_TIMEOUT_MS) || 9000;
 const MAX_HISTORY = 8; // every request resends history, and free tier allows only ~8000 tokens/min per model
 const MAX_STEPS = 10; // opening a chat and typing in it takes several tool calls; a briefing or research takes a few lookups
+let answeredBy = ''; // which model wrote the last answer, for the timing log
 let gen = 0; // cancel() bumps this so a running task stops before its next action
 const cancel = () => { gen++; };
 const history = [];
@@ -101,7 +102,9 @@ async function cloudChat(messages, tools) {
   if (res.status === 408) throw new Error('The language model timed out.');
   if (res.status === 429) throw new Error('Groq free-tier rate limit hit. Give it about a minute, then ask again.');
   if (!res.ok) throw new Error(`LLM request failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
-  return (await res.json()).choices[0].message;
+  const j = await res.json();
+  answeredBy = j.model || MODEL;
+  return j.choices[0].message;
 }
 // ---- The local fallback: any OpenAI-compatible server on this Mac (Ollama, llama.cpp, LM Studio, mlx_lm.server). Free and offline.
 // Used when the cloud model is rate limited, too slow, unreachable or failing; JARVIS_BRAIN=local always, =cloud never. ----
@@ -132,6 +135,7 @@ async function localChat(messages, tools) {
   });
   if (!res.ok) throw new Error(`The local model failed (${res.status}): ${(await res.text()).slice(0, 160)}`);
   const msg = (await res.json()).choices[0].message;
+  answeredBy = `local:${model}`;
   for (const c of msg.tool_calls || []) { // some servers send the arguments as an object, or no id
     if (typeof c.function.arguments !== 'string') c.function.arguments = JSON.stringify(c.function.arguments || {});
     c.id ||= `local-${++localCalls}`;
@@ -166,8 +170,10 @@ function unrepeat(text) {
   return again >= t.length * 0.3 ? t.slice(0, again).trim() : t;
 }
 
-// onTool(name) is told about each tool as it starts, so the screen can show what is happening.
-async function ask(userText, { onTool } = {}) {
+// onTool(name, args) is told about each tool as it starts, so the screen can show what is happening.
+// stats is filled in for the timing log: llm = [{ ms, model }] per model call, fast = answered without a model.
+async function ask(userText, { onTool, stats = {} } = {}) {
+  stats.llm = [];
   const mine = ++gen;
   // A parked action (Return key, risky click) only runs on the user's own "yes", never on the model's say-so.
   const parked = takePending();
@@ -187,6 +193,7 @@ async function ask(userText, { onTool } = {}) {
     discordRunning: () => runTool('__discord_running', {}).then((r) => r === 'yes'),
   }).catch(() => null);
   if (quick) {
+    stats.fast = true;
     let reply = '';
     if (quick.say) reply = quick.say;
     else {
@@ -235,7 +242,9 @@ async function ask(userText, { onTool } = {}) {
   for (let i = 0; i < MAX_STEPS; i++) {
     let msg;
     try {
+      const started = Date.now();
       msg = await chat(messages, [...definitionsFor(groups), USE_TOOLS]);
+      stats.llm.push({ ms: Date.now() - started, model: answeredBy });
     } catch (e) {
       // A question that got no answer must not stay in the history, or the next request answers it instead of the new one.
       if (history.at(-1)?.role === 'user' && history.at(-1).content === userText) history.pop();

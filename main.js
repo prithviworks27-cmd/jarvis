@@ -5,7 +5,8 @@ const net = require('net');
 const { execFile, execFileSync, spawn } = require('child_process');
 const os = require('os');
 const { ensure, ensureApp } = require('./helpers');
-const { transcribe, setLocal } = require('./stt');
+const { transcribe, setLocal, lastEngine } = require('./stt');
+const measure = require('./measure');
 const offline = require('./localstt')({ send: (line) => wakeSend(line) });
 const { ask, cancel } = require('./brain');
 const { events, browser } = require('./tools');
@@ -162,13 +163,16 @@ const TOOL_WORDS = { github_overview: 'Checking GitHub', github_repo_status: 'Ch
 async function handleAudio(buf) {
   const mine = turn;
   let fillerTimer;
+  // One line per command for `npm run timing` (no words), and the recording itself only with JARVIS_REPLAY_SAVE=1.
+  const t0 = Date.now();
+  let you = '', t1 = 0, t2 = 0, spokeAt = 0, heardAt = 0, voice = '', jarvis = '', failed = false;
+  const stats = {}, tools = [];
   try {
     if (!process.env.GROQ_API_KEY) throw new Error('GROQ_API_KEY missing. Copy .env.example to .env and add your key.');
     if (buf.byteLength < 2000) return send({ state: 'idle' }); // too short to be speech
     send({ state: 'thinking' });
-    const t0 = Date.now();
-    const you = (await transcribe(Buffer.from(buf))).trim();
-    const t1 = Date.now();
+    you = (await transcribe(Buffer.from(buf))).trim();
+    t1 = Date.now();
     if (mine !== turn) return; // the user started talking again
     if (process.env.JARVIS_WAKE_DEBUG === '1') console.log(`${stamp()} [stt] ${(buf.byteLength / 1024).toFixed(0)} KB of audio -> ${JSON.stringify(you)}`);
     if (!you) return send({ state: 'idle' });
@@ -176,7 +180,8 @@ async function handleAudio(buf) {
     // Slow request (research, a briefing, WhatsApp): say "One moment" so silence does not feel like a hang. JARVIS_FILLER=0 turns it off.
     let filling = null;
     if (process.env.JARVIS_FILLER !== '0') fillerTimer = setTimeout(() => { if (mine === turn) filling = quiet() ? null : speech.filler(); }, Number(process.env.JARVIS_FILLER_MS) || 2500);
-    const jarvis = await ask(you, { onTool: (name) => mine === turn && TOOL_WORDS[name] && caption({ doing: TOOL_WORDS[name] }) });
+    jarvis = await ask(you, { stats, onTool: (name, args) => { tools.push({ name, args }); if (mine === turn && TOOL_WORDS[name]) caption({ doing: TOOL_WORDS[name] }); } });
+    t2 = Date.now();
     clearTimeout(fillerTimer);
     console.log(`timing: speech-to-text ${t1 - t0}ms, brain ${Date.now() - t1}ms`);
     if (mine !== turn) return;
@@ -186,13 +191,21 @@ async function handleAudio(buf) {
     caption({ reply: jarvis });
     if (quiet()) { notify(jarvis); send({ state: 'idle' }); return; } // a call is using the microphone: do not talk into it
     send({ state: 'speaking', bargeIn: bargeIn() && !new RegExp(`\\b${assistantName()}\\b`, 'i').test(jarvis) });
-    await speech.speak(jarvis);
+    spokeAt = Date.now();
+    await speech.speak(jarvis, { onStart: (engine) => { heardAt = Date.now(); voice = engine; } });
     if (mine !== turn) return; // cut off by the user: they are already talking
     // Alfred asked something ("Shall I go ahead?"): listen for the answer straight away, no name or hotkey needed. JARVIS_FOLLOW_UP=0 turns it off.
     send({ state: 'idle', followUp: process.env.JARVIS_FOLLOW_UP !== '0' && !audio.state.call && /\?\s*$/.test(jarvis) });
   } catch (e) {
+    failed = true;
     clearTimeout(fillerTimer);
     if (mine === turn) await oops(e);
+  } finally {
+    if (you) {
+      measure.logTiming({ audioKB: Math.round(buf.byteLength / 1024), sttMs: t1 - t0, stt: lastEngine(), brainMs: t2 ? t2 - t1 : null, llm: stats.llm, fast: !!stats.fast,
+        tools: tools.map((t) => t.name), silent: !jarvis, voice, voiceMs: heardAt ? heardAt - spokeAt : null, firstSoundMs: heardAt ? heardAt - t0 : null, cut: mine !== turn, error: failed });
+      if (process.env.JARVIS_REPLAY_SAVE === '1') { try { measure.saveReplay(Buffer.from(buf), you, tools); } catch (e) { console.error(`[replay] could not save: ${e.message}`); } }
+    }
   }
 }
 

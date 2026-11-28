@@ -232,7 +232,9 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     }
     ran = 1; // as before, for the lines below
     modelSays = 'Silent Hill was directed by Christophe Gans, sir.SILENT';
-    assert.strictEqual(await brain.ask('who directed Silent Hill'), 'Silent Hill was directed by Christophe Gans, sir.');
+    const st = {};
+    assert.strictEqual(await brain.ask('who directed Silent Hill', { stats: st }), 'Silent Hill was directed by Christophe Gans, sir.');
+    assert.ok(st.llm.length === 1 && st.llm[0].model && Number.isFinite(st.llm[0].ms) && !st.fast, 'one model call is timed and named');
   } finally {
     global.fetch = realFetch;
   }
@@ -761,6 +763,26 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
   assert.match(prompts[0], /You are Alfred,/);
   assert.match(prompts[1], /You are Jeeves,/);
 
+  // ---- Measuring: word error rate, tool scoring and the timing summary ----
+  {
+    const M = require('./measure');
+    assert.strictEqual(M.wer('open the Rishabh chat', 'open the Rishabh chat'), 0);
+    assert.strictEqual(M.wer('open Rishabh chat', 'open Risham chat'), 1 / 3, 'one wrong word in three');
+    assert.strictEqual(M.wer('', ''), 0);
+    assert.strictEqual(M.wer('set a timer for five minutes', 'Set a timer for 5 minutes.'), 0, 'five and 5 are the same word');
+    const want = [{ name: 'whatsapp_type_to', args: { name: 'Rishabh', text: 'see you at 5' } }];
+    assert.ok(M.matchTools(want, [{ name: 'whatsapp_type_to', args: { name: 'rishabh', text: 'See you at 5.', append: false } }]).ok, 'case, punctuation and extra arguments do not count');
+    assert.match(M.matchTools(want, [{ name: 'whatsapp_type_to', args: { name: 'Rishi', text: 'see you at 5' } }]).why, /name was "Rishi"/);
+    assert.match(M.matchTools(want, [{ name: 'whatsapp_open_chat', args: { name: 'Rishabh' } }]).why, /called whatsapp_open_chat, expected whatsapp_type_to/);
+    assert.ok(M.matchTools([], []).ok, 'a question that needs no tool');
+    const sum = M.summarise([{ sttMs: 400, brainMs: 900, llm: [{ ms: 800, model: 'a' }], voiceMs: 600, firstSoundMs: 1900, stt: 'cloud', voice: 'orpheus' },
+      { sttMs: 600, brainMs: 50, llm: [], fast: true, stt: 'offline' }, { sttMs: 500, brainMs: 2000, llm: [{ ms: 900, model: 'a' }, { ms: 1000, model: 'b' }], error: true }]);
+    assert.match(sum, /3 commands/);
+    assert.match(sum, /speech to text\s+median\s+500 ms\s+slowest 10%\s+600 ms/);
+    assert.match(sum, /answered without a model: 1 of 3/);
+    assert.match(sum, /models: a 2, b 1/);
+    assert.match(sum, /errors: 1/);
+  }
   // ---- New skills: calculator, guards on files and web addresses, tool groups, timers ----
   const extras = require('./extras');
   assert.strictEqual(extras.calculate('15% of 240'), '36');

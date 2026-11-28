@@ -6,7 +6,9 @@
   "scripts": {
     "start": "electron .",
     "test": "node test.js",
-    "autostart": "bash scripts/autostart.sh"
+    "autostart": "bash scripts/autostart.sh",
+    "timing": "node scripts/timing.js",
+    "replay": "node scripts/replay.js"
   },
   "license": "ISC",
   "type": "commonjs",

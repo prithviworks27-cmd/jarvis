@@ -7,9 +7,12 @@ const crypto = require('crypto');
 
 let current; // the playing afplay/say process
 let gen = 0; // bumped by stop() so an in-flight speak() knows to quit
+let onStart = null; // told once, with the engine's name, when the first sound of a reply starts (for the timing log)
+const started = (engine) => { const f = onStart; onStart = null; f?.(engine); };
 
 function stop() {
   gen++;
+  onStart = null;
   if (current) current.kill();
   current = null;
 }
@@ -97,6 +100,7 @@ async function playWith(synth, parts, from, mine) {
       try {
         if (mine !== gen) return parts.length;
         if (i + 1 < parts.length) { next = synth(parts[i + 1], i + 1); next.catch(() => {}); }
+        started(synth.name);
         await run('afplay', [file]);
       } finally {
         fs.unlink(file, () => {});
@@ -112,14 +116,15 @@ async function playWith(synth, parts, from, mine) {
 }
 
 // JARVIS_TTS: unset = Orpheus, then Kokoro, then macOS; "kokoro" = Kokoro first; "say" = macOS only.
-async function speak(text) {
+async function speak(text, { onStart: told } = {}) {
   stop();
+  onStart = told || null;
   const mine = gen;
   const clean = text.replace(/[*_`#>]/g, '').trim();
   if (!clean) return;
   // Short replies: one request. Long ones: sentence by sentence (split after sentence ends only, so "25.8 degrees" stays whole).
   // Hindi (Devanagari) replies: Orpheus and Kokoro only speak English, so use the Mac's built-in Hindi voice.
-  if (/[\u0900-\u097F]/.test(clean)) return say(clean, process.env.JARVIS_HINDI_VOICE || 'Lekha');
+  if (/[\u0900-\u097F]/.test(clean)) { started('say'); return say(clean, process.env.JARVIS_HINDI_VOICE || 'Lekha'); }
   const parts = clean.length <= 400 ? [clean] : clean.split(/(?<=[.!?])\s+/);
   const mode = process.env.JARVIS_TTS;
   const chain = mode === 'say' ? [] : mode === 'kokoro' ? [kokoro] : [orpheus, kokoro];
@@ -129,7 +134,7 @@ async function speak(text) {
     done = await playWith(synth, parts, done, mine);
     if (done >= parts.length || mine !== gen) return;
   }
-  if (mine === gen) await say(parts.slice(done).join(''));
+  if (mine === gen) { started('say'); await say(parts.slice(done).join('')); }
 }
 
 // ---- Fillers: "One moment, sir." while a slow request is still working. Each phrase is made once with the normal voice and

@@ -11,6 +11,7 @@ const isEcho = (t) => { const w = words(t); return w.length >= 4 && w.every((x) 
 
 // Offline engine, set by main.js (localstt.js): English only. Returns the text ('' = nothing heard), or throws when unavailable.
 let local = null;
+let engine = ''; // which engine heard the last recording: cloud or offline
 const setLocal = (fn) => { local = fn; };
 const MODE = () => process.env.JARVIS_STT || 'auto'; // auto: cloud first, offline when the cloud fails | cloud | local
 
@@ -36,7 +37,7 @@ async function cloud(buf) {
 }
 
 // The offline text goes through the same filter for made-up phrases.
-const viaLocal = async (buf) => clean({ text: await local(buf) });
+const viaLocal = async (buf) => { const text = clean({ text: await local(buf) }); engine = 'offline'; return text; };
 
 // Cloud first. Rate limited, unreachable or failing: the offline recogniser, if there is one. JARVIS_STT=local always uses it (also
 // when there is no GROQ_API_KEY), =cloud never does.
@@ -47,7 +48,9 @@ async function transcribe(buf) {
     return viaLocal(buf);
   }
   try {
-    return await cloud(buf);
+    const text = await cloud(buf);
+    engine = 'cloud';
+    return text;
   } catch (e) {
     if (mode === 'cloud' || !local || !/fetch failed|ENOTFOUND|ECONN|EAI_AGAIN|network|timed out|aborted|TimeoutError|\((429|5\d\d)\)/i.test(`${e.name} ${e.message}`)) throw e;
     try {
@@ -72,4 +75,4 @@ function clean({ segments = [], text = '' }) {
   return t;
 }
 
-module.exports = { transcribe, clean, setLocal };
+module.exports = { transcribe, clean, setLocal, lastEngine: () => engine };

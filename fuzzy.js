@@ -33,4 +33,4 @@ function closest(heard, candidates) {
   return best;
 }
 
-module.exports = { closest };
+module.exports = { closest, distance };

@@ -153,6 +153,11 @@ JARVIS can switch Chrome tabs, open a WhatsApp chat, type text, press keys and c
 
 Needs the **Accessibility** permission (typing/clicking) and **Automation** for Chrome/WhatsApp. Clicking by label uses the app's accessibility tree, so it can be slow, and some apps (Electron ones like Claude/Slack) expose nothing to click.
 
+## Measuring speed and accuracy
+
+- **Speed, always on:** every spoken command adds one line to `~/Library/Logs/jarvis-timing.log` with how long each stage took (speech to text, each model call, the voice's first sound) and which engine did it. It holds no words. `npm run timing` prints the median and the slowest tenth of each stage; `npm run timing 50` looks at the last 50 commands only.
+- **Accuracy, opt-in:** with `JARVIS_REPLAY_SAVE=1`, each command's recording is also kept in `~/Library/Application Support/JARVIS/replay` (private to you), with what was heard (`said`) and which tools ran (`expect`). Where Jarvis got it wrong, fix `said` to what you really said and `expect` to the tools it should have called (or delete the pair). `npm run replay` then sends every recording through speech-to-text and the brain again, with fake tools that do nothing, and prints the word error rate and how many got the right tools. Run it before and after a change to see whether it helped. It uses your Groq key: one speech request and one to three model requests per recording.
+
 ## Options (`.env`)
 
 | Variable | Default |
@@ -178,6 +183,7 @@ Needs the **Accessibility** permission (typing/clicking) and **Automation** for 
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | none: free keys from developer.spotify.com, for playing exact songs |
 | `JARVIS_AEC` / `JARVIS_DUCK` / `JARVIS_CALL_SPEAK` | auto / on / off: echo cancellation while playing, volume ducking while listening, speaking during calls |
 | `JARVIS_CAPTIONS` | off: `1` shows captions above the character |
+| `JARVIS_REPLAY_SAVE` / `JARVIS_REPLAY_DIR` | off / `~/Library/Application Support/JARVIS/replay`: keep each command's recording for `npm run replay` |
 
 ## Files
 
@@ -204,6 +210,7 @@ Needs the **Accessibility** permission (typing/clicking) and **Automation** for 
 - `speak.js` voices: Orpheus (Groq), offline Kokoro, macOS `say` fallback
 - `kokoro-worker.mjs` runs the Kokoro model in its own process
 - `index.html`, `renderer.js`, `style.css` the on-screen character
+- `measure.js`, `scripts/timing.js`, `scripts/replay.js` the timing log, saved recordings and their scoring
 
 `npm test` checks the tool layer (no mic or key needed).
 
