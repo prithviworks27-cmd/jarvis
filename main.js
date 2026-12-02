@@ -9,7 +9,7 @@ const { transcribe, setLocal, lastEngine } = require('./stt');
 const measure = require('./measure');
 const offline = require('./localstt')({ send: (line) => wakeSend(line) });
 const { ask, cancel } = require('./brain');
-const { events, browser } = require('./tools');
+const { events, browser, runTool } = require('./tools');
 const speech = require('./speak');
 const audioctx = require('./audioctx');
 const { cleanDictation, pasteText } = require('./dictate');
@@ -269,6 +269,8 @@ if (gotLock) app.whenReady().then(async () => {
   ducker.recover().catch(() => {}); // a crash while the volume was lowered must not leave it low
   if (wakeEnabled() || process.env.JARVIS_DUCK !== '0') audio.start();
   if (process.env.JARVIS_FILLER !== '0') speech.warmFillers();
+  // Holiday and birthday calendars are slow to search: read them early, but only if Calendar is already open (never launch it unasked).
+  setTimeout(() => execFile('pgrep', ['-x', 'Calendar'], (err) => { if (!err) runTool('calendar_events', { days: 1 }); }), 20000).unref?.();
   events.on('announce', (text) => announce(text));
   ipcMain.on('listen-start', () => {
     browser.noteFront(); turn++; busy = true; speech.stop(); cancel(); wakeListening(false); cue('Tink');

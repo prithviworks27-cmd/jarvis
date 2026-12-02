@@ -253,6 +253,27 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
   } finally {
     global.fetch = realFetch;
   }
+  // A new reminder or event is said back even when the model answers SILENT, so a wrong day or time is heard at once.
+  {
+    const toolsPath2 = require.resolve('./tools');
+    const realTools2 = require.cache[toolsPath2];
+    const brainPath = require.resolve('./brain');
+    const keep = require.cache[brainPath];
+    delete require.cache[brainPath];
+    require.cache[toolsPath2] = { id: toolsPath2, filename: toolsPath2, loaded: true, exports: { definitions: [], definitionsFor: () => [], groupsFor: () => new Set(), GROUPS: {}, isReadOnly: () => false, takePending: () => null,
+      runTool: async (name) => (name === 'add_reminder' ? 'Reminder added: Call Maa, alerting Thursday, 3 December at 6:00 pm.' : '') } };
+    const b2 = require('./brain');
+    require.cache[toolsPath2] = realTools2;
+    require.cache[brainPath] = keep;
+    const realFetch2 = global.fetch;
+    let step = 0;
+    global.fetch = async () => ({ status: 200, ok: true, json: async () => ({ choices: [{ message: step++ === 0
+      ? { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'add_reminder', arguments: '{"title":"Call Maa","at":"2026-12-03T18:00"}' } }] }
+      : { content: 'SILENT' } }] }) });
+    try {
+      assert.strictEqual(await b2.ask('remind me at 6 to call Maa'), 'Reminder added: Call Maa, alerting Thursday, 3 December at 6:00 pm.');
+    } finally { global.fetch = realFetch2; }
+  }
   // YouTube: the right channel is picked, lists are read from YouTube's own data, and "the second one" uses the list Jarvis opened.
   {
     const yt = require('./youtube');

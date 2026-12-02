@@ -17,6 +17,9 @@ const history = [];
 const earlier = [];
 // Actions whose success needs no spoken words: when the model only calls these and they all worked, skip the second model call (about a second faster).
 const QUIET = new Set(['whatsapp_open_chat', 'switch_tab', 'open_app', 'open_url', 'web_search', 'set_volume', 'set_mute', 'lock_screen', 'set_clipboard', 'media_control', 'open_file', 'set_dark_mode', 'youtube_channel', 'youtube_search', 'youtube_play', 'youtube_play_nth', 'discord_voice', 'use_tools']);
+// Reminders and events are said back ("Reminder added: Call Maa, alerting Thursday at 6:00 pm."), so a wrong day or time is caught at once.
+// Done in code: the model sometimes answers SILENT after them anyway.
+const SAY_BACK = new Set(['add_reminder', 'add_calendar_event']);
 // The model can ask for a tool group the request did not obviously need (handled here, not in tools.js).
 const USE_TOOLS = fn('use_tools', `Load more tools when none of yours fit the request, then use them. Groups: control (type, click, press keys, WhatsApp, Discord voice, browser tabs), github (repos, pull requests, issues, CI), files (find, read, open files and PDFs), media (play or control music; YouTube channels, search and playing videos), web (search the web for answers, read a page), system (battery, disk, dark mode, timers, calculator).`,
   { group: { type: 'string', enum: Object.keys(GROUPS) } }, ['group']);
@@ -232,6 +235,7 @@ async function ask(userText, { onTool, stats = {} } = {}) {
   language = pickLanguage(userText, language);
   messages[messages.length - 1] = { role: 'user', content: `${userText} [Reply in ${language === 'Hindi' ? 'Hindi, Devanagari script' : 'English'}.]` };
   const failed = new Set(); // exact calls that already failed this turn: repeating them only wastes time
+  const confirmations = []; // what a reminder or event tool said it did, spoken if the model stays silent
   let reply = '';
   let quietOnly = !ASKS_SOMETHING.test(userText);
 
@@ -253,6 +257,7 @@ async function ask(userText, { onTool, stats = {} } = {}) {
     onTool?.(name, args);
     const result = await runTool(name, args);
     if (/^Error/.test(result)) failed.add(key);
+    else if (SAY_BACK.has(name)) confirmations.push(result);
     return result;
   };
 
@@ -304,7 +309,8 @@ async function ask(userText, { onTool, stats = {} } = {}) {
   // SILENT means "an action was done, say nothing"; the model sometimes tacks it onto a real answer, so strip it anywhere.
   // Uppercase only, so a real answer about "Silent Hill" or a silent letter keeps its word.
   const spoken = reply.replace(/SILENT/g, '').trim();
-  return /[\p{L}\p{N}]/u.test(spoken) ? spoken : ''; // a lone "." is not worth saying
+  if (!/[\p{L}\p{N}]/u.test(spoken)) return confirmations.join(' '); // a lone "." is not worth saying, but a new reminder's time is
+  return spoken;
 }
 
 module.exports = { ask, cancel, pickLanguage };

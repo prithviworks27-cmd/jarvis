@@ -66,6 +66,42 @@ const spokenTime = (d) => d.toLocaleString('en-IN', { weekday: 'long', day: 'num
 // Builds the AppleScript date `d` from items 2 to 5 of argv (day 1 first, so moving to a shorter month cannot overflow).
 const AS_DATE = 'set d to current date\nset day of d to 1\nset year of d to (item 2 of argv as integer)\nset month of d to (item 3 of argv as integer)\nset day of d to (item 4 of argv as integer)\nset time of d to (item 5 of argv as integer)';
 
+// Calendar events from the start of today for N days. Calendars you cannot write to (holidays, birthdays, subscriptions) change rarely
+// and one of them can take seconds to search (India Holidays: 4.3 s, the rest about 0.15 s each), so they are read once per day and
+// number of days and kept for six hours; your own calendars are always read fresh.
+// "Scheduled Reminders" cannot be written to either, but it changes with every timed reminder, so it is read fresh too.
+const calendarScript = (live) => `on run argv
+set d to current date
+set time of d to 0
+set e to d + ((item 1 of argv as integer) * days)
+set out to ""
+tell application "Calendar"
+  repeat with c in calendars
+    if ((writable of c) or (name of c is "Scheduled Reminders")) is ${live} then
+      repeat with ev in (every event of c whose start date ≥ d and start date < e)
+        set out to out & (summary of ev) & " at " & (start date of ev as string) & linefeed
+      end repeat
+    end if
+  end repeat
+end tell
+return out
+end run`;
+const fixedCalendars = new Map(); // "Thu Dec 03 2026|1" -> { at, text: Promise }
+async function calendarEvents(days) {
+  const n = String(Math.max(1, Math.round(Number(days) || 1)));
+  const today = new Date().toDateString();
+  for (const k of fixedCalendars.keys()) if (!k.startsWith(today)) fixedCalendars.delete(k);
+  const key = `${today}|${n}`;
+  let fixed = fixedCalendars.get(key);
+  if (!fixed || Date.now() - fixed.at > 6 * 3600000) {
+    fixed = { at: Date.now(), text: osa(calendarScript(false), n) };
+    fixedCalendars.set(key, fixed);
+    fixed.text.catch(() => fixedCalendars.delete(key)); // a failed read is tried again next time
+  }
+  const parts = await Promise.all([osa(calendarScript(true), n), fixed.text]);
+  return parts.map((p) => p.trim()).filter(Boolean).join('\n') || 'No events.';
+}
+
 // ---- Apple Shortcuts: anything the user builds in the Shortcuts app becomes a voice command ("run Good Night"). ----
 const execOut = (cmd, args, ms) => new Promise((resolve, reject) => execFile(cmd, args, { timeout: ms }, (err, out, errout) => {
   // `shortcuts run` exits 0 even when it fails, so its error text decides.
@@ -204,23 +240,7 @@ const tools = {
   calendar_events: {
     def: fn('calendar_events', 'List calendar events from the start of today through the next N days (1 = today only).',
       { days: { type: 'number' } }, ['days']),
-    run: async ({ days }) => {
-      const out = await osa(`on run argv
-set d to current date
-set time of d to 0
-set e to d + ((item 1 of argv as integer) * days)
-set out to ""
-tell application "Calendar"
-  repeat with c in calendars
-    repeat with ev in (every event of c whose start date ≥ d and start date < e)
-      set out to out & (summary of ev) & " at " & (start date of ev as string) & linefeed
-    end repeat
-  end repeat
-end tell
-return out
-end run`, String(Math.max(1, Math.round(Number(days) || 1))));
-      return out || 'No events.';
-    },
+    run: async ({ days }) => calendarEvents(days),
   },
   list_reminders: {
     def: fn('list_reminders', 'List incomplete reminders, with their time when they have one.'),
