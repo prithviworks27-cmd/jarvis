@@ -48,11 +48,11 @@ function warmOcr() {
 }
 
 
-// Wake word (the assistant's name, Alfred by default): a helper app listens on this Mac only (macOS on-device speech recognition, no network) and reports "wake".
+// Wake word (the assistant's name, Jarvis by default): a helper app listens on this Mac only (macOS on-device speech recognition, no network) and reports "wake".
 // It is its own app so macOS asks for microphone/speech access in its name; we talk to it through two pipes.
 let wakeDir, wakeCmd, wakeEvents, wakeOn = true;
 const wakeEnabled = () => process.env.JARVIS_WAKE !== '0';
-const assistantName = () => process.env.JARVIS_NAME || 'Alfred';
+const assistantName = () => process.env.JARVIS_NAME || 'Jarvis';
 const stamp = () => new Date().toLocaleTimeString('en-GB');
 let wakeFailsafe;
 function wakeListening(on) {
@@ -103,13 +103,13 @@ function startWake() {
 // ---- Around music, videos and calls (audioctx.js) ----
 // Echo cancellation: while something plays out of speakers the microphone hears, the wake helper uses Apple's echo canceller
 // (JARVIS_AEC=0 never, JARVIS_AEC=always whenever the wake word is on). Calls: while another app records from the microphone and the
-// sound comes out of speakers, Alfred shows its replies instead of speaking them (JARVIS_CALL_SPEAK=1 speaks anyway) and does not
-// listen for unnamed follow-ups. Ducking: while something plays, the volume drops while Alfred listens to a command (JARVIS_DUCK=0 off).
+// sound comes out of speakers, Jarvis shows its replies instead of speaking them (JARVIS_CALL_SPEAK=1 speaks anyway) and does not
+// listen for unnamed follow-ups. Ducking: while something plays, the volume drops while Jarvis listens to a command (JARVIS_DUCK=0 off).
 const audio = audioctx.monitor();
 const ducker = audioctx.ducker();
 const wakeSend = (line) => { try { if (wakeCmd) fs.writeSync(wakeCmd, `${line}\n`); } catch { /* helper gone */ } };
 // Off by default: while it runs, Apple's echo canceller silences every OTHER app's microphone (measured: -22 dBFS down to -69), including
-// Alfred's own recording of your command. So it is also switched off while a command is recorded.
+// Jarvis's own recording of your command. So it is also switched off while a command is recorded.
 const aecMode = () => process.env.JARVIS_AEC || 'off';
 audio.on('aec', (on) => { if (aecMode() === 'auto') { console.log(`${stamp()} [audio] ${on ? 'something is playing out loud: echo cancellation on' : 'quiet again: echo cancellation off'}`); wakeSend(`aec ${on ? 'on' : 'off'}`); } });
 audio.on('change', (now, was) => {
@@ -139,7 +139,7 @@ const spokenError = (message) => {
 };
 const oops = (e) => { console.error(e); send({ state: 'idle' }); return speech.speak(spokenError(String(e && e.message || e))); };
 
-// Barge-in: while Alfred talks, the name detector keeps listening, so saying his name cuts him off and he listens to you.
+// Barge-in: while Jarvis talks, the name detector keeps listening, so saying his name cuts him off and he listens to you.
 // Not while the reply itself contains the name (he would hear himself). JARVIS_BARGE_IN=0 turns it off.
 const bargeIn = () => process.env.JARVIS_BARGE_IN !== '0';
 let duckFailsafe, duckTimer;
@@ -194,7 +194,7 @@ async function handleAudio(buf) {
     spokeAt = Date.now();
     await speech.speak(jarvis, { onStart: (engine) => { heardAt = Date.now(); voice = engine; } });
     if (mine !== turn) return; // cut off by the user: they are already talking
-    // Alfred asked something ("Shall I go ahead?"): listen for the answer straight away, no name or hotkey needed. JARVIS_FOLLOW_UP=0 turns it off.
+    // Jarvis asked something ("Shall I go ahead?"): listen for the answer straight away, no name or hotkey needed. JARVIS_FOLLOW_UP=0 turns it off.
     send({ state: 'idle', followUp: process.env.JARVIS_FOLLOW_UP !== '0' && !audio.state.call && /\?\s*$/.test(jarvis) });
   } catch (e) {
     failed = true;
@@ -209,7 +209,7 @@ async function handleAudio(buf) {
   }
 }
 
-// Something that happened later (a timer ended): say it as soon as Alfred is free, without interrupting you.
+// Something that happened later (a timer ended): say it as soon as Jarvis is free, without interrupting you.
 async function announce(text, tries = 0) {
   if (busy) { if (tries < 120) setTimeout(() => announce(text, tries + 1), 1000); return; }
   const mine = turn;
@@ -249,7 +249,7 @@ if (gotLock) app.whenReady().then(async () => {
   screen.on('display-metrics-changed', fit);
   win.once('ready-to-show', fit); // macOS can nudge a screen-sized window off its spot; put it back
   win.on('moved', fit);
-  win.webContents.on('did-finish-load', () => win.webContents.send('config', { wake: wakeEnabled(), captions: captionsOn() }));
+  win.webContents.on('did-finish-load', () => win.webContents.send('config', { wake: wakeEnabled(), captions: captionsOn(), quietMs: Number(process.env.JARVIS_QUIET_MS) || 0 }));
   win.loadFile('index.html');
   app.dock?.hide(); // Siri-style: no Dock icon; right-click the character to quit
 

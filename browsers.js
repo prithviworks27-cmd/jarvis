@@ -1,6 +1,6 @@
 // Works with whichever browser the user is in: Safari or a Chromium one (Chrome, Brave, Edge, Vivaldi), not only Chrome.
 // "The browser I'm working in" = the front app if it is a browser, else the last browser the user was in when they spoke to
-// Alfred, else any running browser. Browser names in scripts come only from the list below, never from the model.
+// Jarvis, else any running browser. Browser names in scripts come only from the list below, never from the model.
 const CHROMIUM = ['Google Chrome', 'Brave Browser', 'Microsoft Edge', 'Vivaldi', 'Chromium'];
 const BROWSERS = ['Safari', ...CHROMIUM];
 const SAID = { chrome: 'Google Chrome', 'google chrome': 'Google Chrome', brave: 'Brave Browser', edge: 'Microsoft Edge', 'microsoft edge': 'Microsoft Edge', safari: 'Safari', vivaldi: 'Vivaldi', chromium: 'Chromium' };
@@ -38,12 +38,12 @@ const bestTab = (tabs, query) => {
 };
 
 module.exports = ({ run, osa }) => {
-  let last = null; // the browser the user was last in when they spoke to Alfred
+  let last = null; // the browser the user was last in when they spoke to Jarvis
   const frontApp = () => osa('tell application "System Events" to get name of first application process whose frontmost is true');
   const isRunning = (b) => run('pgrep', ['-x', b]).then(() => true, () => false);
   const running = async () => (await Promise.all(BROWSERS.map(async (b) => ((await isRunning(b)) ? b : null)))).filter(Boolean);
 
-  // Called when the user starts talking (Alfred's window never takes focus, so the front app is the one they are using).
+  // Called when the user starts talking (Jarvis's window never takes focus, so the front app is the one they are using).
   const noteFront = async () => { try { const b = canonical(await frontApp()); if (b) last = b; } catch { /* no access yet */ } };
 
   // The browser to act in. `said` = a browser the user named ("on Safari"), which always wins.

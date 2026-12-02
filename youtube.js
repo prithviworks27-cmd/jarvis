@@ -1,4 +1,4 @@
-// YouTube by voice: a channel by name, a video by search, and "the second one" from the list Alfred last opened.
+// YouTube by voice: a channel by name, a video by search, and "the second one" from the list Jarvis last opened.
 // It reads YouTube's own public pages (the same data the page is built from), so it needs no key and no browser setting, and
 // it works in whichever browser the user is in. What it opens is a plain link; the list of videos it remembers is the list it
 // fetched, never a guess about what is on the screen.
@@ -156,7 +156,7 @@ module.exports = ({ fn, browser, fetchImpl = (...a) => fetch(...a), screen = (b)
         if (here) { try { videos = await screen(b); if (videos.length) source = 'screen'; } catch (e) { blocked = e.message; } }
         if (!videos.length) {
           // A YouTube page is in front but unreadable: do NOT fall back to YouTube's public order, which can differ from what the user
-          // sees (that once opened the wrong video). Only without a YouTube page in front is Alfred's own list used.
+          // sees (that once opened the wrong video). Only without a YouTube page in front is Jarvis's own list used.
           if (here) throw new Error(blocked || 'I could not read the videos on this YouTube page.');
           if (!fresh()) throw new Error('There is no YouTube page in front. Ask me to open a channel or search first.');
           videos = last.videos;

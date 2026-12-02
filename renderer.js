@@ -13,7 +13,7 @@ let stuckTimer;
 // There is no text on screen: only the character's look (glow, mouth, eyes) says what it is doing. Everything else is spoken.
 function show(next) {
   clearTimeout(stuckTimer);
-  // thinking/speaking should end within a minute; if a message was lost, free the page instead of ignoring "Alfred" forever
+  // thinking/speaking should end within a minute; if a message was lost, free the page instead of ignoring "Jarvis" forever
   if (next === 'thinking' || next === 'speaking') stuckTimer = setTimeout(() => { window.jarvis.log(`stuck in ${next} for a minute: resetting`); show('idle'); window.jarvis.listenEnd(); }, 60000);
   state = next;
   buddy.dataset.state = next;
@@ -21,6 +21,7 @@ function show(next) {
 
 // With the wake word on, the microphone stays open anyway, so keep our own stream warm: recording then starts instantly.
 let wakeOn = false;
+let quietMs; // how long a silence ends the recording (JARVIS_QUIET_MS), else vad.js's default
 let warm = null;
 const mic = async () => {
   if (wakeOn && warm && warm.getAudioTracks().every((t) => t.readyState === 'live')) return warm;
@@ -36,7 +37,7 @@ function watchSilence(stream, done) {
   analyser.fftSize = 1024;
   ctx.createMediaStreamSource(stream).connect(analyser);
   const samples = new Float32Array(analyser.fftSize);
-  const vad = makeVad();
+  const vad = makeVad(quietMs ? { quietMs } : undefined);
   const t0 = performance.now();
   const timer = setInterval(() => {
     analyser.getFloatTimeDomainData(samples);
@@ -86,7 +87,7 @@ async function toggle(mode = 'ask') {
 
 window.jarvis.onToggle(toggle);
 window.jarvis.onDictate(toggle);
-window.jarvis.onConfig((c) => { wakeOn = c.wake; captionsOn = !!c.captions; if (wakeOn) mic().catch(() => {}); });
+window.jarvis.onConfig((c) => { quietMs = c.quietMs; wakeOn = c.wake; captionsOn = !!c.captions; if (wakeOn) mic().catch(() => {}); });
 // Someone said the name: react and start listening, unless busy. While speaking it means "stop, listen to me" (barge-in;
 // main only lets the name through while speaking when that is on).
 window.jarvis.onWake(() => {
@@ -94,7 +95,7 @@ window.jarvis.onWake(() => {
 });
 window.jarvis.onState(({ state: s, followUp }) => {
   show(s);
-  // Alfred just asked a question: listen for the answer without needing the name. Saying nothing ends it quietly.
+  // Jarvis just asked a question: listen for the answer without needing the name. Saying nothing ends it quietly.
   if (followUp) setTimeout(() => { if (state === 'idle' && !rec && !starting) { window.jarvis.log('listening for the answer to my question'); toggle('ask'); } }, 250);
 });
 

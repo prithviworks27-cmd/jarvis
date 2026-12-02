@@ -1,10 +1,10 @@
-// Knows what the Mac's audio is doing, so Alfred can behave around music, videos and calls:
+// Knows what the Mac's audio is doing, so Jarvis can behave around music, videos and calls:
 //  - echo cancellation for the wake word (opt-in, JARVIS_AEC=auto) is switched on only while something plays out of speakers the microphone can hear;
-//  - while another app is recording from the microphone (a call), Alfred does not speak into it and does not listen for unnamed
+//  - while another app is recording from the microphone (a call), Jarvis does not speak into it and does not listen for unnamed
 //    follow-ups;
-//  - while something plays, the volume is lowered for a moment while Alfred listens to a command, then put back.
+//  - while something plays, the volume is lowered for a moment while Jarvis listens to a command, then put back.
 // The facts come from helpers/audioctx.swift (CoreAudio: which apps use the microphone or play sound, and where sound comes out).
-// Nothing is recorded. Alfred's own parts and the Mac's own sounds are not counted as "someone else".
+// Nothing is recorded. Jarvis's own parts and the Mac's own sounds are not counted as "someone else".
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -50,11 +50,11 @@ function monitor({ exec = run, interval = 3000 } = {}) {
   return bus;
 }
 
-// During a call over speakers, a spoken reply would go into the call (and the other side would hear Alfred).
-// With headphones it cannot, so Alfred keeps talking. JARVIS_CALL_SPEAK=1 always speaks.
+// During a call over speakers, a spoken reply would go into the call (and the other side would hear Jarvis).
+// With headphones it cannot, so Jarvis keeps talking. JARVIS_CALL_SPEAK=1 always speaks.
 const speakNow = (state, env = process.env) => env.JARVIS_CALL_SPEAK === '1' || !(state.call && state.leaks);
 
-// ---- Ducking: lower the volume while Alfred listens to a command that something is playing over, then put it back. ----
+// ---- Ducking: lower the volume while Jarvis listens to a command that something is playing over, then put it back. ----
 const duckFile = () => process.env.JARVIS_DUCK_FILE || path.join(os.homedir(), 'Library/Application Support/JARVIS/duck.json');
 const FACTOR = 0.25;
 const osa = (script) => new Promise((resolve, reject) => execFile('osascript', ['-e', script], { timeout: 5000 }, (e, out) => (e ? reject(e) : resolve(String(out).trim()))));
@@ -89,7 +89,7 @@ function ducker({ getVolume = () => osa('output volume of (get volume settings)'
       if (Number.isFinite(now) && Math.abs(now - to) <= 2) { await setVolume(from); return true; }
       return false;
     },
-    // At start-up: a saved duck means Alfred stopped while the volume was low.
+    // At start-up: a saved duck means Jarvis stopped while the volume was low.
     async recover() {
       let saved;
       try { saved = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return false; }

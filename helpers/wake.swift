@@ -3,7 +3,7 @@
 // Listens for the assistant's name with macOS's own speech recognizer, entirely on this Mac (no network, no key), and prints
 // "wake" when it hears it. Commands on stdin: "pause" stops listening (while JARVIS talks or records), "resume" starts again, "aec on" / "aec off" switches Apple's
 // echo canceller (the one FaceTime uses): on, the Mac's own playback (music, a video, the other side of a call) is taken out of what
-// the microphone hears, so a song saying "Alfred" cannot wake it.
+// the microphone hears, so a song saying "Jarvis" cannot wake it.
 import Speech
 import AVFoundation
 
@@ -17,8 +17,8 @@ guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-IN")), 
   fail("On-device English speech recognition is not available on this Mac, so the Jarvis wake word is off.", 2)
 }
 
-// The name to listen for is the first argument (default "alfred"). Common mishearings of known names are accepted too.
-let name = (CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "alfred").lowercased()
+// The name to listen for is the first argument (default "jarvis"). Common mishearings of known names are accepted too.
+let name = (CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "jarvis").lowercased()
 let spellings: [String: [String]] = [
   "alfred": ["alfred", "alfrid", "alfreid", "alfread", "alfrad", "al fred", "all fred", "alford", "albert", "elfred"],
   "jarvis": ["jarvis", "jarvas", "jarves", "jarvus", "jarvice", "jar vis", "charvis", "garvis"],

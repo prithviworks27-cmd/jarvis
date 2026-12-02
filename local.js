@@ -26,9 +26,9 @@ const exactApp = (spoken, apps) => {
   return apps.find((a) => squash(a) === squash(want)) || null;
 };
 
-// "Alfred, please open Spotify." -> "open spotify"
+// "Jarvis, please open Spotify." -> "open spotify"
 const normalise = (text) => String(text).toLowerCase()
-  .replace(new RegExp(`^[\\s,.!?-]*(?:hey |hi |ok |okay )?(?:alfred|alfie|jarvis|${(process.env.JARVIS_NAME || '').replace(/[^\p{L}\p{N}]/gu, '') || 'alfred'})[\\s,.!?:-]*`, 'iu'), '')
+  .replace(new RegExp(`^[\\s,.!?-]*(?:hey |hi |ok |okay )?(?:jarvis|${(process.env.JARVIS_NAME || '').replace(/[^\p{L}\p{N}]/gu, '') || 'jarvis'})[\\s,.!?:-]*`, 'iu'), '')
   .replace(/^(?:please|can you|could you|will you|kindly)\s+/, '').replace(/\s+(?:please|now|for me|sir)$/, '')
   .replace(/[.!?,\s]+$/, '').replace(/\s+/g, ' ').trim();
 
@@ -42,7 +42,7 @@ async function route(raw, ctx = {}) {
   if (!t || t.length > 60) return null;
   let m;
 
-  // "Play the second video": when a YouTube page is in front (read off the screen), or Alfred itself opened a channel or search a moment ago.
+  // "Play the second video": when a YouTube page is in front (read off the screen), or Jarvis itself opened a channel or search a moment ago.
   if ((m = t.match(/^(?:open|play|click(?:\s+on)?|watch|put\s+on|start)\s+(?:the\s+)?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d{1,2}(?:st|nd|rd|th)?)\s+(?:video|one|result|clip)$/)) && ctx.youtubeList && await ctx.youtubeList()) {
     const n = require('./youtube').ordinal(m[1].replace(/(?<=\d)(?:st|nd|rd|th)$/, ''));
     if (n) return { tool: 'youtube_play_nth', args: { n } };
@@ -79,7 +79,7 @@ async function route(raw, ctx = {}) {
   if (/^(?:switch\s+to\s+|turn\s+on\s+)?light\s+mode$/.test(t)) return { tool: 'set_dark_mode', args: { on: false } };
   if (/^(?:switch\s+to\s+)?dark\s+mode$/.test(t)) return { tool: 'set_dark_mode', args: { on: true } };
 
-  // Things Alfred can simply know.
+  // Things Jarvis can simply know.
   const now = ctx.now ? ctx.now() : new Date();
   if (/^what(?:'s| is)\s+the\s+time(?:\s+(?:now|right\s+now))?$|^what\s+time\s+is\s+it(?:\s+(?:now|right\s+now))?$|^(?:the\s+)?time$|^time\s+kya\s+(?:hai|hua\s+hai)$/.test(t)) return { say: `It is ${time12(now)}, ${ctx.userName || 'sir'}.` };
   if (/^what(?:'s| is)\s+(?:the\s+)?(?:today's\s+)?date(?:\s+today)?$|^what\s+day\s+is\s+(?:it|today)$|^(?:today's\s+)?date$/.test(t)) return { say: `It is ${now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}, ${ctx.userName || 'sir'}.` };

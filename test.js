@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 process.env.JARVIS_MEMORY_FILE = path.join(os.tmpdir(), `jarvis-test-memory-${process.pid}.json`); // never touch the real memory
-process.env.GROQ_API_KEY = 'test-key'; // like a real setup: without a key Alfred would route to a local model
+process.env.GROQ_API_KEY = 'test-key'; // like a real setup: without a key Jarvis would route to a local model
 process.env.JARVIS_ACTION_LOG = path.join(os.tmpdir(), `jarvis-test-actions-${process.pid}.log`); // nor the real action log
 const { definitions, runTool } = require('./tools');
 
@@ -123,7 +123,7 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.strictEqual(wa.search, '', 'the search box is cleared afterwards');
     assert.match(await runWith(c, 'whatsapp_open_chat', { name: 'rishabh' }), /already open/);
 
-    // Typing: the text is read back, a repeat replaces it, "append" adds only the new words, then Alfred asks.
+    // Typing: the text is read back, a repeat replaces it, "append" adds only the new words, then Jarvis asks.
     let r = await runWith(c, 'type_in_whatsapp_chat', { text: 'how are you Rishabh?' });
     assert.match(r, /Typed in the message box for Rishabh[\s\S]*CONFIRMATION REQUIRED[\s\S]*Shall I send it\?/);
     assert.strictEqual(wa.draft, 'how are you Rishabh?');
@@ -238,7 +238,7 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
   } finally {
     global.fetch = realFetch;
   }
-  // YouTube: the right channel is picked, lists are read from YouTube's own data, and "the second one" uses the list Alfred opened.
+  // YouTube: the right channel is picked, lists are read from YouTube's own data, and "the second one" uses the list Jarvis opened.
   {
     const yt = require('./youtube');
     const chans = [{ id: 'A', title: 'David Dobrik Too', subs: 7.7e6 }, { id: 'B', title: 'David Dobrik', subs: 17.2e6 }, { id: 'C', title: 'VIEWS', subs: 1.5e6 }, { id: 'D', title: 'Sam Sulek', subs: 3.1e6 }, { id: 'E', title: 'Sam Sulek Clips', subs: 2e5 }];
@@ -308,7 +308,7 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
       const out = new Function('document', `return ${yt.SCREEN_JS}`)({ querySelectorAll: () => page });
       assert.deepStrictEqual(yt.parseScreen(out), [{ id: 'first0000001', channel: 'Multi Atoms', title: 'DS One Shot Unit-2' }, { id: 'third0000001', channel: 'GateWay Classes', title: 'Gateway Stacks' }],
         'page order; no hidden promos, Shorts, playlists, duplicates or nested lockups; the title, not the duration badge');
-      // JavaScript blocked in the browser: Alfred falls back to its own list and says how to read the real page.
+      // JavaScript blocked in the browser: Jarvis falls back to its own list and says how to read the real page.
       reading = null;
       const blocked = yt({ fn: (name) => ({ function: { name } }), fetchImpl: fakeFetch, screen: async () => { throw new Error('Brave Browser is blocking this. The user must turn on View > Developer > Allow JavaScript from Apple Events in Brave Browser.'); },
         browser: { current: async () => 'Brave Browser', pageUrl: async () => 'https://www.youtube.com/results?q=x', openIn: async () => {}, navigate: async () => { throw new Error('no'); } } });
@@ -316,17 +316,17 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
       await blocked.youtube_channel.run({ name: 'david dobrik' });
       await assert.rejects(blocked.youtube_play_nth.run({ n: 1 }), /blocking this/, 'a YouTube page is in front but unreadable: refuse, never fall back to the public order');
     }
-    reading = []; // the page cannot be read: it falls back to the list Alfred holds, and says that it may differ
+    reading = []; // the page cannot be read: it falls back to the list Jarvis holds, and says that it may differ
     await seeing.youtube_channel.run({ name: 'david dobrik' });
     await assert.rejects(seeing.youtube_play_nth.run({ n: 1 }), /could not read the videos on this YouTube page/, 'in front but unreadable: refuse');
     assert.strictEqual(await seeing.__youtube_list.run(), 'yes');
   }
-  // Around music and calls: Alfred's own parts are not "someone else"; echo cancellation switches on only while something plays
+  // Around music and calls: Jarvis's own parts are not "someone else"; echo cancellation switches on only while something plays
   // out of speakers (after two polls, off after four); no talking into a call over speakers; the volume is put back only if untouched.
   {
     const A = require('./audioctx');
     const own = 'output=speakers\nleaks=yes\ninput=com.apple.CoreSpeech,com.github.Electron.helper,local.jarvis.wake\nplaying=com.apple.CoreSpeech,com.github.Electron.helper';
-    assert.deepStrictEqual([A.classify(own).call, A.classify(own).media], [false, false], 'Alfred itself is not a call or media');
+    assert.deepStrictEqual([A.classify(own).call, A.classify(own).media], [false, false], 'Jarvis itself is not a call or media');
     const call = A.classify('output=speakers\nleaks=yes\ninput=com.apple.CoreSpeech,us.zoom.xos\nplaying=us.zoom.xos');
     assert.deepStrictEqual([call.call, call.media, call.callApps[0]], [true, true, 'us.zoom.xos']);
     assert.strictEqual(A.classify('').leaks, false);
@@ -367,7 +367,7 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.strictEqual(await d.duck(), false, 'ducking twice does not lower it twice');
     assert.strictEqual(await d.restore(), true); assert.strictEqual(vol, 60);
     assert.strictEqual(fs.existsSync(file), false);
-    await d.duck(); vol = 40; // the user turned it up while Alfred was listening
+    await d.duck(); vol = 40; // the user turned it up while Jarvis was listening
     assert.strictEqual(await d.restore(), false); assert.strictEqual(vol, 40, 'the user\'s own change is kept');
     vol = 8; assert.strictEqual(await mk().duck(), false, 'already quiet: nothing to do');
     vol = 80; d = mk(); await d.duck(); assert.strictEqual(vol, 20);
@@ -467,8 +467,8 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.strictEqual(mod.available(), false);
     assert.strictEqual(mod.onLine('wake'), false); assert.strictEqual(mod.onLine('note: hi'), false);
     assert.strictEqual(mod.onLine('stt:unknownid:' + Buffer.from('x').toString('base64')), true, 'a reply nobody waits for is swallowed');
-    mod.setVocab(['Alfred', 'Rishabh', 'Alfred', ' ']);
-    assert.strictEqual(sent[0], 'vocab ' + Buffer.from('Alfred,Rishabh').toString('base64'), 'names are deduplicated and sent once');
+    mod.setVocab(['Jarvis', 'Rishabh', 'Jarvis', ' ']);
+    assert.strictEqual(sent[0], 'vocab ' + Buffer.from('Jarvis,Rishabh').toString('base64'), 'names are deduplicated and sent once');
     // a real ffmpeg round trip with a real (tiny) recording, and replies matched by id
     if (require('fs').existsSync('/opt/homebrew/bin/ffmpeg')) {
       const wavSrc = path.join(os.tmpdir(), `jarvis-sttt-${process.pid}.wav`);
@@ -602,7 +602,7 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     const apps = ['Spotify', 'Google Chrome', 'WhatsApp', 'System Settings', 'Notes'];
     const ctx = { apps, userName: 'sir', now: () => new Date('2026-11-14T15:41:00+05:30'), musicOpen: async () => true, front: async () => 'WhatsApp' };
     const R = (s, c = ctx) => local.route(s, c);
-    assert.deepStrictEqual(await R('Alfred, please open Spotify.'), { tool: 'open_app', args: { name: 'Spotify' } });
+    assert.deepStrictEqual(await R('Jarvis, please open Spotify.'), { tool: 'open_app', args: { name: 'Spotify' } });
     assert.deepStrictEqual(await R('open chrome'), { tool: 'open_app', args: { name: 'Google Chrome' } });
     assert.deepStrictEqual(await R('spotify kholo'), { tool: 'open_app', args: { name: 'Spotify' } });
     assert.deepStrictEqual(await R('open settings'), { tool: 'open_app', args: { name: 'System Settings' } });
@@ -628,7 +628,7 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.match((await R("what's the date today")).say, /Saturday, 14 November/);
     assert.deepStrictEqual(await R('send it'), { tool: 'whatsapp_send', args: {} });
     assert.strictEqual(await R('send it', { ...ctx, front: async () => 'Safari' }), null, 'only with WhatsApp in front');
-    assert.strictEqual(await R('play the second video'), null, 'no YouTube list from Alfred: the model decides');
+    assert.strictEqual(await R('play the second video'), null, 'no YouTube list from Jarvis: the model decides');
     const yctx = { ...ctx, youtubeList: async () => true };
     assert.deepStrictEqual(await R('play the second video', yctx), { tool: 'youtube_play_nth', args: { n: 2 } });
     assert.deepStrictEqual(await R('open the 3rd one', yctx), { tool: 'youtube_play_nth', args: { n: 3 } });
@@ -739,7 +739,7 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
   const talkThenQuiet = (t) => (t >= 800 && t < 3000 ? 0.12 : 0.004);
   const [why, at] = run(talkThenQuiet, 20);
   assert.strictEqual(why, 'stop');
-  assert.ok(at >= 3000 + 1250 && at <= 3000 + 1400, `stops about 1.3 s after the last word (was ${at - 3000} ms)`);
+  assert.ok(at >= 3000 + 950 && at <= 3000 + 1100, `stops about 1 s after the last word (was ${at - 3000} ms)`);
   assert.strictEqual(run((t) => (t >= 800 ? 0.12 : 0.004), 5)[0], null, 'keeps going while you talk');
   assert.strictEqual(run((t) => (t > 200 && t < 450 ? 0.5 : 0.004), 20)[0], 'none', 'the start cue / a click is not speech');
   assert.strictEqual(run((t) => (t % 400 < 200 ? 0.12 : 0.004), 40)[0], 'stop', 'a long monologue ends at the maximum');
@@ -749,7 +749,7 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
   assert.strictEqual(noisy[0], 'stop');
   assert.ok(noisy[1] < 6000, `stops soon after the voice ends even with constant background noise (was ${noisy[1]} ms)`);
   assert.ok(run(() => 0.02, 40)[1] < 15000, 'constant background noise alone ends well before the maximum');
-  // The persona follows the name setting (default Alfred).
+  // The persona follows the name setting (default Jarvis).
   const prompts = [];
   global.fetch = async (u, o) => { prompts.push(JSON.parse(o.body).messages[0].content); return { status: 200, ok: true, json: async () => ({ choices: [{ message: { content: 'ok, sir.' } }] }) }; };
   try {
@@ -760,9 +760,17 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     global.fetch = realFetch;
     delete process.env.JARVIS_NAME;
   }
-  assert.match(prompts[0], /You are Alfred,/);
+  assert.match(prompts[0], /You are Jarvis,/);
   assert.match(prompts[1], /You are Jeeves,/);
 
+  // The cloud voice rests as long as Groq asks after a rate limit (ten minutes when it does not say).
+  {
+    const { restFor } = require('./speak');
+    assert.strictEqual(restFor('Rate limit reached. Please try again in 7m12.5s. Need more?'), 432500);
+    assert.strictEqual(restFor('Please try again in 1h2m3s'), 3723000);
+    assert.strictEqual(restFor('Please try again in 0.4s'), 5000, 'at least five seconds');
+    assert.strictEqual(restFor('rate limited'), 600000);
+  }
   // ---- Measuring: word error rate, tool scoring and the timing summary ----
   {
     const M = require('./measure');
@@ -837,7 +845,7 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
   const core = T.definitionsFor(new Set()).map((d) => d.function.name);
   assert.ok(core.includes('weather') && core.includes('daily_briefing') && !core.includes('github_overview') && !core.includes('type_text'));
   assert.ok(JSON.stringify(T.definitionsFor(new Set())).length < JSON.stringify(T.definitions).length * 0.6, 'core tools are much smaller than all tools');
-  // The Google-tab tool must not look like it returned an answer (that is how Alfred once invented Delhi's AQI).
+  // The Google-tab tool must not look like it returned an answer (that is how Jarvis once invented Delhi's AQI).
   assert.match(T.definitions.find((d) => d.function.name === 'web_search').function.description, /returns no results to you/);
   assert.ok(T.definitions.some((d) => d.function.name === 'air_quality'));
   assert.match(await T.runTool('air_quality', {}), /^Error: No city given/);

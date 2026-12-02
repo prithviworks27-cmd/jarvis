@@ -2,7 +2,7 @@
 // It answers 'stop' once you have finished talking, 'none' if nobody said anything, and null to keep recording.
 // Loaded by the page as a plain script, and by the tests with require().
 // Levels measured on this Mac: silent room 0.001 to 0.005, speech a few feet away 0.02 to 0.04, so the floor for "speech" is low.
-function makeVad({ graceMs = 600, quietMs = 1300, noSpeechMs = 7000, maxMs = 30000, minLevel = 0.006 } = {}) {
+function makeVad({ graceMs = 600, quietMs = 1000, noSpeechMs = 7000, maxMs = 30000, minLevel = 0.006 } = {}) {
   let floor = 0.002; // the room's background level, tracked as the quietest recent moment
   let voice = 0; // how loud you have been lately; "quiet" is judged against this, so a noisy room (a TV, chewing) cannot hold the recording open
   let loudMs = 0;

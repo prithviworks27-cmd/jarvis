@@ -11,7 +11,7 @@ const { ensure } = require('./helpers');
 
 const HOME = os.homedir();
 const tilde = (p) => (p.startsWith(HOME) ? '~' + p.slice(HOME.length) : p);
-const assistantName = () => process.env.JARVIS_NAME || 'Alfred';
+const assistantName = () => process.env.JARVIS_NAME || 'Jarvis';
 const MAX_TEXT = 6000; // about 1500 tokens: enough to answer from, small enough for the free tier's per-minute budget
 
 // Never read, list or open these, even when asked: keys, credentials, browser, mail and keychain data.

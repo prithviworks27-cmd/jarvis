@@ -49,7 +49,7 @@ function summarise(entries) {
   const count = (xs) => Object.entries(xs.reduce((m, x) => ({ ...m, [x]: (m[x] || 0) + 1 }), {})).map(([k, n]) => `${k} ${n}`).join(', ');
   const e = entries;
   return [
-    `${e.length} commands. Before all of this, the recording waits for about 1.3 s of silence (quietMs in vad.js).`,
+    `${e.length} commands. Before all of this, the recording waits for about 1 s of silence (quietMs in vad.js, JARVIS_QUIET_MS).`,
     row('speech to text', e.map((x) => x.sttMs)),
     row('brain (all)', e.map((x) => x.brainMs)),
     row('one model call', e.flatMap((x) => (x.llm || []).map((c) => c.ms))),

@@ -17,15 +17,29 @@ function stop() {
   current = null;
 }
 
+// After a rate limit, Orpheus is not asked again until Groq says it may be: every reply in between would otherwise wait for a refusal.
+// "Please try again in 7m12.5s" -> ms; ten minutes when the wait is not given.
+const restFor = (body) => {
+  const m = String(body).match(/try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/i);
+  const ms = m && m[0].length > 'try again in '.length ? ((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0)) * 1000 : 600000;
+  return Math.min(Math.max(ms, 5000), 24 * 3600000);
+};
+let orpheusRestUntil = 0;
+
 // Engine 1: Groq-hosted Orpheus (free tier, same key as the brain). Free tier allows ~100 requests a day, so short replies go in one request.
 async function orpheus(text) {
+  if (Date.now() < orpheusRestUntil) throw new Error('resting after its rate limit');
   const res = await fetch('https://api.groq.com/openai/v1/audio/speech', {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: 'canopylabs/orpheus-v1-english', voice: process.env.JARVIS_TTS_VOICE || 'troy', input: text, response_format: 'wav' }),
     signal: AbortSignal.timeout(15000),
   });
-  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 200);
+    if (res.status === 429) orpheusRestUntil = Date.now() + restFor(body);
+    throw new Error(`${res.status} ${body}`);
+  }
   // Unique name: an interrupted reply's late download must never overwrite the next reply's file.
   const file = path.join(os.tmpdir(), `jarvis-orpheus-${crypto.randomUUID()}.wav`);
   fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
@@ -173,4 +187,4 @@ async function filler() {
 // Makes the filler clips in the background a little after start-up (three voice requests, once ever).
 const warmFillers = () => setTimeout(async () => { for (const t of fillers()) await clip(t).catch(() => {}); }, 15000).unref?.();
 
-module.exports = { speak, stop, warm, shutdown, filler, warmFillers };
+module.exports = { speak, stop, warm, shutdown, filler, warmFillers, restFor };

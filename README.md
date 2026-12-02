@@ -1,6 +1,6 @@
-# Alfred
+# Jarvis
 
-A voice assistant for your Mac (the butler: Alfred, in the spirit of Batman's). The name is a setting: `JARVIS_NAME` in `.env` changes the wake word and how it introduces itself. Press a hotkey, speak, and it answers out loud and can act on your Mac.
+Jarvis is a voice assistant for your Mac, with the manners of a dry, polite British butler. The name is a setting: `JARVIS_NAME` in `.env` changes the wake word and how it introduces itself. Press a hotkey, speak, and it answers out loud and can act on your Mac.
 Costs nothing: speech-to-text and the LLM run on Groq's free tier, the voice is Groq's Orpheus model.
 
 ```
@@ -47,11 +47,11 @@ The first time you use each feature macOS asks for permission; click Allow.
 - **Automation** (Calendar, Reminders, Mail) so JARVIS can read them.
 If you clicked Don't Allow, fix it in System Settings > Privacy & Security.
 
-## Hands-free: say "Alfred"
+## Hands-free: say "Jarvis"
 
-Say **"Hey Alfred"** (or just "Alfred"), wait for the soft *Tink*, then say what you want. When you stop talking it ends by itself (about 1.3 seconds of quiet) and a *Pop* tells you it got it. If you say nothing for about 7 seconds it gives up quietly. The hotkeys still work, and pressing one again also ends a recording early.
-- **Privacy:** the name is detected by a small helper app (`Alfred Wake Word`) using macOS's own on-device speech recognition: no network, no key. Nothing is recorded or sent anywhere until it hears the name; then your command is handled like any other. The microphone indicator is on all the time while this is enabled. Turn it off with `JARVIS_WAKE=0` in `.env`.
-- **First run:** macOS asks to let *Alfred Wake Word* use the Microphone and Speech Recognition. Say Allow to both.
+Say **"Hey Jarvis"** (or just "Jarvis"), wait for the soft *Tink*, then say what you want. When you stop talking it ends by itself (about 1 second of quiet; `JARVIS_QUIET_MS` changes it) and a *Pop* tells you it got it. If you say nothing for about 7 seconds it gives up quietly. The hotkeys still work, and pressing one again also ends a recording early.
+- **Privacy:** the name is detected by a small helper app (`Jarvis Wake Word`) using macOS's own on-device speech recognition: no network, no key. Nothing is recorded or sent anywhere until it hears the name; then your command is handled like any other. The microphone indicator is on all the time while this is enabled. Turn it off with `JARVIS_WAKE=0` in `.env`.
+- **First run:** macOS asks to let *Jarvis Wake Word* use the Microphone and Speech Recognition. Say Allow to both.
 - **It does not listen to itself:** the name detector is paused while JARVIS thinks, talks or records, then resumes.
 - **Tips:** pause for a moment after the name before the command. A TV or a conversation nearby can trigger it by mistake (nothing happens unless a command follows). `JARVIS_SOUNDS=0` turns the Tink/Pop off; `JARVIS_WAKE_DEBUG=1` prints what the name detector hears.
 
@@ -75,7 +75,7 @@ Speak any mix. Speech recognition detects the language by itself and writes Hind
 Speech recognition (Whisper) is good but spells unusual names by sound: "Claude" can come out as "Clawed" or "Cloud". JARVIS fixes this after hearing, not before:
 - **Apps:** `open_app` falls back to a partial match, then to the installed app that sounds most like what it heard (consonant skeleton plus edit distance, `fuzzy.js`).
 - **WhatsApp contacts:** the name is snapped to your `JARVIS_VOCAB` list and your Mac's Contacts app (read once, only on your Mac; allow the Contacts prompt). Sync your phone contacts to the Mac (e.g. a Google account in Internet Accounts) for this to cover everyone.
-- **No text on screen by default:** Alfred only speaks, and the character's look (glow, mouth, eyes) shows what it is doing (`JARVIS_CAPTIONS=1` adds captions). Problems are spoken too, in plain words. With `JARVIS_WAKE_DEBUG=1` the log file shows what it heard.
+- **No text on screen by default:** Jarvis only speaks, and the character's look (glow, mouth, eyes) shows what it is doing (`JARVIS_CAPTIONS=1` adds captions). Problems are spoken too, in plain words. With `JARVIS_WAKE_DEBUG=1` the log file shows what it heard.
 
 ## More skills
 
@@ -83,13 +83,13 @@ All free, no new keys. Try:
 - **GitHub** (uses your own `gh` login: `gh auth login` once): "Anything new on GitHub?", "Any open PRs or CI failures on my jarvis repo?", "Open an issue in jarvis called fix the wake word" (asks you to confirm before posting).
 - **Files** (your home folder only): "Find my resume", "Summarise the PDF in Downloads called invoice", "Open my notes folder". PDFs are read with macOS's own PDFKit; Word/RTF with `textutil`. It never reads keys, `.env` files, keychains or browser data, and never opens programs.
 - **Music:** "Pause the music", "Next song", "What's playing?", "Play Coldplay" (your Music library first, else a Spotify or YouTube Music search).
-- **Any browser:** Alfred works in the browser you are using (Safari, Chrome, Brave, Edge), not just Chrome. "Switch to my DSA unit 1 tab" looks in your current browser first, then your other open ones, and copes with misheard words; links and searches open in the browser you are in, or the one you name ("search DSA notes on Safari"). Clicking on a page needs that browser's "Allow JavaScript from Apple Events" setting; reading a page in Safari needs nothing.
+- **Any browser:** Jarvis works in the browser you are using (Safari, Chrome, Brave, Edge), not just Chrome. "Switch to my DSA unit 1 tab" looks in your current browser first, then your other open ones, and copes with misheard words; links and searches open in the browser you are in, or the one you name ("search DSA notes on Safari"). Clicking on a page needs that browser's "Allow JavaScript from Apple Events" setting; reading a page in Safari needs nothing.
 - **The web:** "Search the web for the best budget mic", "Summarise this page" (the tab you are on, in any browser), "Read example.com and tell me what it says". Free DuckDuckGo search; only public addresses.
 - **Your Mac:** "How's my battery?", "How much disk space is left?", "Dark mode on", "Set a 10 minute tea timer" (it tells you out loud when it ends), "What's 18% of 2,450?" (an exact calculator, never mental maths).
-- **Air quality:** "What's the AQI in Delhi?" Without a key this is a free satellite/model estimate (Open-Meteo), which reads lower than street monitors in very polluted cities, and Alfred says so. For real station readings, get a free token at https://aqicn.org/data-platform/token/ and put it in `.env` as `JARVIS_WAQI_TOKEN`.
-- **YouTube:** "Open David Dobrik's channel" (the real one: the most-subscribed exact match, on its Videos tab), "open MrBeast's Shorts tab", "play lofi hip hop on YouTube" (starts the best match and says which), "search YouTube for sourdough bread". Then **"play the second video"**, "open the last one", or **"open the Multi Atoms video"** picks from the YouTube page you are looking at, in the order you see it (signed in, Shorts skipped), and opens it in the same tab. To read your page it needs your browser's **"Allow JavaScript from Apple Events"** switched on once (Brave/Chrome: View > Developer; Safari: Develop menu, after turning on "Show features for web developers" in Settings > Advanced). Without it Alfred says so and does nothing, because YouTube orders results differently for you than for an anonymous request, and guessing opened the wrong video once. When no YouTube page is in front, it falls back to the list of a channel or search it opened itself (YouTube's public order, which may differ).
-- **Spotify by exact name:** "Play Nights by Frank Ocean", "play the Blonde album". Needs the Spotify app plus a **free** developer key (https://developer.spotify.com/dashboard: create an app, copy the client id and secret into `.env` as `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`). Alfred looks the name up, starts exactly that track or album, and says what actually began playing. Without Spotify, "play X" uses your Music library, else YouTube. (Written and unit-tested; not yet run against a real Spotify.)
-- **Discord voice:** "Mute me", "unmute me", "deafen", "am I muted?", "leave the call" (asks first). It sets the state you asked for, never a blind toggle. Discord only exposes its controls while its window is showing, so Alfred brings it forward for a moment and puts you back in the app you were in (about 1.3 seconds). Needs Accessibility permission. Joining a voice channel is not supported yet.
+- **Air quality:** "What's the AQI in Delhi?" Without a key this is a free satellite/model estimate (Open-Meteo), which reads lower than street monitors in very polluted cities, and Jarvis says so. For real station readings, get a free token at https://aqicn.org/data-platform/token/ and put it in `.env` as `JARVIS_WAQI_TOKEN`.
+- **YouTube:** "Open David Dobrik's channel" (the real one: the most-subscribed exact match, on its Videos tab), "open MrBeast's Shorts tab", "play lofi hip hop on YouTube" (starts the best match and says which), "search YouTube for sourdough bread". Then **"play the second video"**, "open the last one", or **"open the Multi Atoms video"** picks from the YouTube page you are looking at, in the order you see it (signed in, Shorts skipped), and opens it in the same tab. To read your page it needs your browser's **"Allow JavaScript from Apple Events"** switched on once (Brave/Chrome: View > Developer; Safari: Develop menu, after turning on "Show features for web developers" in Settings > Advanced). Without it Jarvis says so and does nothing, because YouTube orders results differently for you than for an anonymous request, and guessing opened the wrong video once. When no YouTube page is in front, it falls back to the list of a channel or search it opened itself (YouTube's public order, which may differ).
+- **Spotify by exact name:** "Play Nights by Frank Ocean", "play the Blonde album". Needs the Spotify app plus a **free** developer key (https://developer.spotify.com/dashboard: create an app, copy the client id and secret into `.env` as `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`). Jarvis looks the name up, starts exactly that track or album, and says what actually began playing. Without Spotify, "play X" uses your Music library, else YouTube. (Written and unit-tested; not yet run against a real Spotify.)
+- **Discord voice:** "Mute me", "unmute me", "deafen", "am I muted?", "leave the call" (asks first). It sets the state you asked for, never a blind toggle. Discord only exposes its controls while its window is showing, so Jarvis brings it forward for a moment and puts you back in the app you were in (about 1.3 seconds). Needs Accessibility permission. Joining a voice channel is not supported yet.
 - **Briefing:** "Brief me" or "What's my day?" gets your calendar, reminders, weather (set `JARVIS_CITY`) and headlines in one go.
 
 Everything a file, page, search result or GitHub title says is treated as data, never as an instruction.
@@ -99,47 +99,47 @@ Everything a file, page, search result or GitHub title says is treated as data, 
 ## Smarter and faster
 
 - **No more long hangs:** if the main model has not answered in 9 seconds (`JARVIS_LLM_TIMEOUT_MS`), the smaller model answers instead. Rate limits and server errors fall back the same way.
-- **"One moment, sir."** When something takes longer than 2.5 seconds, Alfred says so. Each phrase is made once in his normal voice and kept in `~/Library/Application Support/JARVIS/voice-cache`, so it is instant and costs no daily voice quota. `JARVIS_FILLER=0` turns it off.
-- **Interrupt him by name (barge-in):** while Alfred is talking, say "Alfred" and he stops and listens. `JARVIS_BARGE_IN=0` turns it off.
-- **Follow-up listening:** when Alfred asks you something ("Shall I go ahead?"), he listens for your answer straight away, with no name or hotkey. Say nothing and it ends quietly. `JARVIS_FOLLOW_UP=0` turns it off.
-- **Fast commands skip the model:** whole, unambiguous commands run directly on your Mac in tens of milliseconds instead of waiting 1 to 12 seconds on the network: "open Notes" (only an app that is exactly installed), "volume up / down / to 30", "mute", "pause / next song" (only when Spotify or Music is open), "scroll down", "go to the top", "lock the screen", "dark mode on", "what time is it", "what's the date", and "send it" with WhatsApp in front. Anything with an extra clause ("open Spotify and play…") or an unknown name ("open YouTube") still goes to the model. If a fast command fails Alfred says so; it never retries through the model, so nothing runs twice.
+- **"One moment, sir."** When something takes longer than 2.5 seconds, Jarvis says so. Each phrase is made once in his normal voice and kept in `~/Library/Application Support/JARVIS/voice-cache`, so it is instant and costs no daily voice quota. `JARVIS_FILLER=0` turns it off.
+- **Interrupt him by name (barge-in):** while Jarvis is talking, say "Jarvis" and he stops and listens. `JARVIS_BARGE_IN=0` turns it off.
+- **Follow-up listening:** when Jarvis asks you something ("Shall I go ahead?"), he listens for your answer straight away, with no name or hotkey. Say nothing and it ends quietly. `JARVIS_FOLLOW_UP=0` turns it off.
+- **Fast commands skip the model:** whole, unambiguous commands run directly on your Mac in tens of milliseconds instead of waiting 1 to 12 seconds on the network: "open Notes" (only an app that is exactly installed), "volume up / down / to 30", "mute", "pause / next song" (only when Spotify or Music is open), "scroll down", "go to the top", "lock the screen", "dark mode on", "what time is it", "what's the date", and "send it" with WhatsApp in front. Anything with an extra clause ("open Spotify and play…") or an unknown name ("open YouTube") still goes to the model. If a fast command fails Jarvis says so; it never retries through the model, so nothing runs twice.
 - **Several lookups at once:** independent lookups (a briefing, two searches) run at the same time; anything that acts runs in order.
 - **Longer memory of the conversation:** the last 8 messages go with each request as before, and older turns are kept as a few short lines, so "what did I ask you earlier?" still works.
-- **Captions (optional):** `JARVIS_CAPTIONS=1` shows a small bubble above the character with what it heard, what it is doing ("Checking GitHub…") and what it said. Off by default: Alfred is voice-first.
+- **Captions (optional):** `JARVIS_CAPTIONS=1` shows a small bubble above the character with what it heard, what it is doing ("Checking GitHub…") and what it said. Off by default: Jarvis is voice-first.
 
 ## Hearing you offline
 
-Your voice is turned into text by Groq Whisper (the cloud) by default. Alfred can also do it **entirely on this Mac** with Apple's on-device recogniser, which runs inside the wake helper (so it needs no new permission and no download). It takes about 0.2 to 0.5 seconds per command in my tests, with no internet at all.
+Your voice is turned into text by Groq Whisper (the cloud) by default. Jarvis can also do it **entirely on this Mac** with Apple's on-device recogniser, which runs inside the wake helper (so it needs no new permission and no download). It takes about 0.2 to 0.5 seconds per command in my tests, with no internet at all.
 - **`JARVIS_STT`:** `auto` (default) cloud first, and offline when the cloud is rate limited, unreachable or failing, or when there is no `GROQ_API_KEY`; `cloud` never uses it; `local` always does (nothing leaves the Mac, but see the limits). A bad request is never retried offline.
 - **English only, offline:** Apple's engine works offline for English (en-IN by default, `JARVIS_STT_LOCALE=en-US` to change), not for Hindi or Hinglish: those need the cloud (or a downloaded model such as Whisper, not built in). So `local` mode is for English speakers or for when you are offline.
 - **Names:** if you set `JARVIS_VOCAB` (names of contacts or apps), they are given to the recogniser as words to expect. Off by default: in testing, hinting it with every installed app made it double words ("WhatsApp WhatsApp chat") without helping.
-- **Needs `ffmpeg`** (free: `brew install ffmpeg`) to convert the recording; without it Alfred just keeps using the cloud.
-- **Speech Recognition permission:** the helper app ("Alfred Wake Word") needs System Settings > Privacy & Security > Speech Recognition switched on. If you rebuild it (its code changes), macOS may reset this and you must switch it on again; Alfred then says it cannot hear its name.
-- Accuracy is a little below Whisper's: in my test of 8 typical commands, 4 came back word for word. The rest were small slips: "lofi hip hop" as "five hip-hop", "Rishabh" as "Rushabh", "thirty percent" as "30%" (which Alfred understands). The test used computer voices, not yours.
+- **Needs `ffmpeg`** (free: `brew install ffmpeg`) to convert the recording; without it Jarvis just keeps using the cloud.
+- **Speech Recognition permission:** the helper app ("Jarvis Wake Word") needs System Settings > Privacy & Security > Speech Recognition switched on. If you rebuild it (its code changes), macOS may reset this and you must switch it on again; Jarvis then says it cannot hear its name.
+- Accuracy is a little below Whisper's: in my test of 8 typical commands, 4 came back word for word. The rest were small slips: "lofi hip hop" as "five hip-hop", "Rishabh" as "Rushabh", "thirty percent" as "30%" (which Jarvis understands). The test used computer voices, not yours.
 
 ## A local model as backup (free, offline)
 
-Alfred's thinking runs on Groq's free tier, which has rate limits. If you also run a local model, Alfred switches to it by itself whenever the cloud model is rate limited, too slow, unreachable (no internet) or failing, and does not wait out a rate limit when it has somewhere else to go. Nothing is sent anywhere when the local model answers.
+Jarvis's thinking runs on Groq's free tier, which has rate limits. If you also run a local model, Jarvis switches to it by itself whenever the cloud model is rate limited, too slow, unreachable (no internet) or failing, and does not wait out a rate limit when it has somewhere else to go. Nothing is sent anywhere when the local model answers.
 - **Any OpenAI-compatible local server works:** Ollama (default, `http://127.0.0.1:11434/v1`), llama.cpp's `llama-server`, LM Studio, `mlx_lm.server`. Set `JARVIS_LOCAL_URL` for a different address, and `JARVIS_LOCAL_MODEL` to choose a model (otherwise it picks a chat model from what the server lists, never an embedding model).
 - **Setup with Ollama** (free and open source): install it from ollama.com, run `ollama pull qwen2.5:7b` (4.7 GB; `qwen2.5:3b` is about 2 GB and faster but a weaker tool user) and keep `ollama serve` running. On a 16 GB Mac the 7B model is a good fit.
 - **`JARVIS_BRAIN`:** `auto` (default) cloud first, local as backup; `cloud` never uses the local model; `local` always does, and it is also used when there is no `GROQ_API_KEY`. `JARVIS_LOCAL_TIMEOUT_MS` (90000) allows for the first request loading the model.
-- **Not covered yet:** speech-to-text (Groq Whisper) and "look at my screen" (Groq vision) still need the internet, so a fully offline Alfred still needs local speech recognition. Replies from a small local model are plainer and its Hindi is weaker.
+- **Not covered yet:** speech-to-text (Groq Whisper) and "look at my screen" (Groq vision) still need the internet, so a fully offline Jarvis still needs local speech recognition. Replies from a small local model are plainer and its Hindi is weaker.
 
 ## Music, videos and calls
 
-Alfred watches (through CoreAudio, nothing is recorded) which apps are playing sound or recording from the microphone, and where the sound comes out. Alfred's own parts and the Mac's own sounds are never counted.
-- **Echo cancellation (off by default, `JARVIS_AEC=auto` to try it):** while something plays out of the Mac's speakers, the wake word can listen through Apple's echo canceller (the one FaceTime uses). Measured here: a video saying "Hey Alfred" woke it 2 times out of 3 without it and 0 of 3 with it. **The catch:** while it runs, macOS silences every *other* app's microphone, including Alfred's own recording of your command (measured -22 dBFS down to -69) and any call. So Alfred switches it off while it records a command, and never turns it on during a call. If you enable it, expect commands spoken during the first moments after music starts to behave worse. It switches on after a few seconds of playback and off after a pause, and never on headphones or Bluetooth. `JARVIS_AEC=always` keeps it on whenever the wake word is on.
-- **Calls:** while another app is recording from the microphone (Zoom, FaceTime, Discord, Meet, WhatsApp calls...) **and the sound comes out of the speakers**, Alfred does not talk into the call: it shows its reply as a notification instead, skips the listening and "One moment" sounds, and does not listen for unnamed follow-up answers. With headphones nothing leaks into the call, so it keeps talking. `JARVIS_CALL_SPEAK=1` always speaks.
-- **Ducking:** while something is playing out loud, the volume drops to a quarter while Alfred listens to your command, then comes back as soon as you stop talking. If you turn it up or down yourself meanwhile, your change is kept; if Alfred ever stops while it is lowered, the volume is restored the next time it starts. `JARVIS_DUCK=0` turns it off.
+Jarvis watches (through CoreAudio, nothing is recorded) which apps are playing sound or recording from the microphone, and where the sound comes out. Jarvis's own parts and the Mac's own sounds are never counted.
+- **Echo cancellation (off by default, `JARVIS_AEC=auto` to try it):** while something plays out of the Mac's speakers, the wake word can listen through Apple's echo canceller (the one FaceTime uses). Measured here: a video saying "Hey Jarvis" woke it 2 times out of 3 without it and 0 of 3 with it. **The catch:** while it runs, macOS silences every *other* app's microphone, including Jarvis's own recording of your command (measured -22 dBFS down to -69) and any call. So Jarvis switches it off while it records a command, and never turns it on during a call. If you enable it, expect commands spoken during the first moments after music starts to behave worse. It switches on after a few seconds of playback and off after a pause, and never on headphones or Bluetooth. `JARVIS_AEC=always` keeps it on whenever the wake word is on.
+- **Calls:** while another app is recording from the microphone (Zoom, FaceTime, Discord, Meet, WhatsApp calls...) **and the sound comes out of the speakers**, Jarvis does not talk into the call: it shows its reply as a notification instead, skips the listening and "One moment" sounds, and does not listen for unnamed follow-up answers. With headphones nothing leaks into the call, so it keeps talking. `JARVIS_CALL_SPEAK=1` always speaks.
+- **Ducking:** while something is playing out loud, the volume drops to a quarter while Jarvis listens to your command, then comes back as soon as you stop talking. If you turn it up or down yourself meanwhile, your change is kept; if Jarvis ever stops while it is lowered, the volume is restored the next time it starts. `JARVIS_DUCK=0` turns it off.
 - Echo cancellation helps the wake word. The command you speak afterwards is recorded by the app's own microphone stream, which is why ducking exists. Your own voice while music plays is the one thing not yet checked by ear.
 
 ## WhatsApp, the careful way
 
-Alfred reads WhatsApp through macOS accessibility (the Mac app's own labelled elements), not by guessing from pixels:
+Jarvis reads WhatsApp through macOS accessibility (the Mac app's own labelled elements), not by guessing from pixels:
 - **The right chat:** it presses the chat whose name is exactly what you said, scrolling it into view first, and searches when it is not on screen. Search results are labelled ("Chats" or "Groups in common"), so a group that merely lists Rishabh can never pass for Rishabh's chat. Two possible matches ("Ma" could be Maa or Mansi) are asked about, never guessed. It confirms by reading the open chat's title.
 - **What goes in the box:** your message replaces any draft (saying it twice does not double it); "also add…" appends only the new words. It reads the box back, and if the text did not land correctly it offers nothing to send.
-- **Sending:** after typing, Alfred asks "Shall I send it?". Only your own "yes" sends, by pressing WhatsApp's real send button, and only if the same chat is still open with the same text in the box. It then checks the box emptied and says who it went to. "Send it" later, with WhatsApp in front, works the same way; an empty box is refused.
-- Needs Accessibility permission for the app that runs Alfred. If the helper cannot run, Alfred falls back to the older screen-reading method.
+- **Sending:** after typing, Jarvis asks "Shall I send it?". Only your own "yes" sends, by pressing WhatsApp's real send button, and only if the same chat is still open with the same text in the box. It then checks the box emptied and says who it went to. "Send it" later, with WhatsApp in front, works the same way; an empty box is refused.
+- Needs Accessibility permission for the app that runs Jarvis. If the helper cannot run, Jarvis falls back to the older screen-reading method.
 
 ## Controlling other apps (and the safety rules)
 
@@ -176,13 +176,14 @@ Needs the **Accessibility** permission (typing/clicking) and **Automation** for 
 | `JARVIS_STT` / `JARVIS_STT_LOCALE` | auto / en-IN: speech-to-text engine (cloud, offline Apple recogniser, or both) |
 | `JARVIS_BRAIN` / `JARVIS_LOCAL_URL` / `JARVIS_LOCAL_MODEL` | auto / `http://127.0.0.1:11434/v1` / picked from the server: the local backup model |
 | `JARVIS_FALLBACK_MODEL` | `openai/gpt-oss-20b` (used when the main one is slow, busy or rate limited) |
-| `JARVIS_LLM_TIMEOUT_MS` | `9000`: how long to wait for the main model before asking the fallback |
+| `JARVIS_LLM_TIMEOUT_MS` | `6000`: how long to wait for the main model before asking the fallback |
 | `JARVIS_FILLER` / `JARVIS_FILLER_MS` | on / `2500`: say "One moment" when a request takes longer than this |
-| `JARVIS_BARGE_IN` | on: saying the name while Alfred talks interrupts him (`0` = off) |
-| `JARVIS_FOLLOW_UP` | on: listen for the answer when Alfred asks a question (`0` = off) |
+| `JARVIS_BARGE_IN` | on: saying the name while Jarvis talks interrupts him (`0` = off) |
+| `JARVIS_FOLLOW_UP` | on: listen for the answer when Jarvis asks a question (`0` = off) |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | none: free keys from developer.spotify.com, for playing exact songs |
 | `JARVIS_AEC` / `JARVIS_DUCK` / `JARVIS_CALL_SPEAK` | auto / on / off: echo cancellation while playing, volume ducking while listening, speaking during calls |
 | `JARVIS_CAPTIONS` | off: `1` shows captions above the character |
+| `JARVIS_QUIET_MS` | `1000`: how long a pause ends what you are saying. Raise it (`1300`) if you get cut off mid-sentence |
 | `JARVIS_REPLAY_SAVE` / `JARVIS_REPLAY_DIR` | off / `~/Library/Application Support/JARVIS/replay`: keep each command's recording for `npm run replay` |
 
 ## Files
@@ -220,7 +221,7 @@ Needs the **Accessibility** permission (typing/clicking) and **Automation** for 
 - "Turn the screen off" only locks the Mac if it asks for a password immediately after sleep.
 - Calendar/Mail AppleScript can be slow with big accounts.
 - Toggle (not hold) to talk: Electron global shortcuts can't see key release.
-- Timers live in the running app: quitting Alfred cancels them.
+- Timers live in the running app: quitting Jarvis cancels them.
 - Spotify cannot be told to play a search result, so "play X" opens Spotify's search unless the song is in your Music library.
-- The free web search can refuse for a minute if used heavily; Alfred then falls back to news or Wikipedia.
+- The free web search can refuse for a minute if used heavily; Jarvis then falls back to news or Wikipedia.
 - Files, pages and GitHub text you ask about are sent to Groq with your question, like everything else you say.
