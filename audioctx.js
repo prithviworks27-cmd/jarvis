@@ -23,8 +23,9 @@ function classify(out) {
   const kv = Object.fromEntries(String(out).split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
   const list = (k) => (kv[k] ? kv[k].split(',').map((x) => x.trim()).filter(Boolean) : []);
   const callApps = list('input').filter((id) => isOther(id) && !NOT_CALLS.some((re) => re.test(id)));
+  const dictating = list('input').some((id) => NOT_CALLS.some((re) => re.test(id))); // you are talking to another assistant
   const mediaApps = list('playing').filter(isOther);
-  return { output: kv.output || 'other', leaks: kv.leaks === 'yes', callApps, mediaApps, call: callApps.length > 0, media: mediaApps.length > 0 };
+  return { output: kv.output || 'other', leaks: kv.leaks === 'yes', callApps, mediaApps, dictating, call: callApps.length > 0, media: mediaApps.length > 0 };
 }
 
 const run = (args) => ensure('audioctx').then((bin) => new Promise((resolve) => execFile(bin, args, { timeout: 5000 }, (err, out) => resolve(err ? '' : String(out)))), () => '');
@@ -45,7 +46,7 @@ function monitor({ exec = run, interval = 3000 } = {}) {
     want = wanted ? want + 1 : 0; idle = wanted ? 0 : idle + 1;
     if (!aec && want >= 2) { aec = true; bus.emit('aec', true); }
     else if (aec && idle >= 4) { aec = false; bus.emit('aec', false); }
-    if (prev.call !== next.call || prev.media !== next.media || prev.output !== next.output) bus.emit('change', next, prev);
+    if (prev.call !== next.call || prev.media !== next.media || prev.output !== next.output || prev.dictating !== next.dictating) bus.emit('change', next, prev);
     return next;
   };
   bus.start = () => { if (!timer) { bus.tick().catch(() => {}); timer = setInterval(() => bus.tick().catch(() => {}), interval); timer.unref?.(); } };

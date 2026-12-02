@@ -344,6 +344,8 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.deepStrictEqual([A.classify(own).call, A.classify(own).media], [false, false], 'Jarvis itself is not a call or media');
     assert.strictEqual(A.classify('output=speakers\nleaks=yes\ninput=com.anthropic.claudefordesktop.helper\nplaying=').call, false, "the Claude app's dictation is not a call");
     assert.strictEqual(A.classify('output=speakers\nleaks=yes\ninput=com.example.unknownrecorder\nplaying=').call, true, 'an unknown recorder still counts as a call');
+    assert.strictEqual(A.classify('output=speakers\nleaks=yes\ninput=com.anthropic.claudefordesktop.helper\nplaying=').dictating, true, 'talking to the Claude app pauses the wake word');
+    assert.strictEqual(A.classify('output=speakers\nleaks=yes\ninput=us.zoom.xos\nplaying=').dictating, false);
     const call = A.classify('output=speakers\nleaks=yes\ninput=com.apple.CoreSpeech,us.zoom.xos\nplaying=us.zoom.xos');
     assert.deepStrictEqual([call.call, call.media, call.callApps[0]], [true, true, 'us.zoom.xos']);
     assert.strictEqual(A.classify('').leaks, false);
@@ -787,6 +789,21 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.strictEqual(restFor('Please try again in 1h2m3s'), 3723000);
     assert.strictEqual(restFor('Please try again in 0.4s'), 5000, 'at least five seconds');
     assert.strictEqual(restFor('rate limited'), 600000);
+  }
+  // Reply language: English until the user clearly speaks Hindi or Hinglish, and it sticks through short or unclear turns.
+  {
+    const { pickLanguage } = require('./brain');
+    let lang = 'English';
+    const say = (t) => (lang = pickLanguage(t, lang));
+    assert.strictEqual(say('Hai, what is the weather in Delhi?'), 'English', '"Hai" heard for "Hi" does not switch');
+    assert.strictEqual(say('Hai'), 'English');
+    assert.strictEqual(say('ok'), 'English');
+    assert.strictEqual(say('Spotify kholo'), 'English', 'one Hindi word is not enough');
+    assert.strictEqual(say('Rishabh ko message bhejo ki main late hoon'), 'Hindi');
+    assert.strictEqual(say('ok'), 'Hindi', 'an unclear turn keeps the language');
+    assert.strictEqual(say('what time is it'), 'English', 'clear English switches back');
+    assert.strictEqual(say('मुझे आज का मौसम बताओ'), 'Hindi', 'Devanagari is Hindi');
+    assert.strictEqual(say('Open Rishabh chat'), 'English');
   }
   // ---- Measuring: word error rate, tool scoring and the timing summary ----
   {

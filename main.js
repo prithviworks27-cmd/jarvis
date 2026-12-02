@@ -60,10 +60,12 @@ function wakeListening(on) {
   clearTimeout(wakeFailsafe);
   // Whatever goes wrong while busy, the name detector comes back by itself after a minute.
   if (!on) wakeFailsafe = setTimeout(() => { console.log(`${stamp()} [wake] failsafe: resuming after a minute of being busy`); wakeListening(true); }, 60000);
-  if (on === wakeOn) return;
-  wakeOn = on;
-  console.log(`${stamp()} [wake] ${on ? 'listening again' : 'paused (busy)'}`);
-  try { fs.writeSync(wakeCmd, on ? 'resume\n' : 'pause\n'); } catch { /* helper gone */ }
+  // While you talk to the Claude or ChatGPT app, saying "Jarvis" to them must not wake Jarvis.
+  const want = on && !audio.state.dictating;
+  if (want === wakeOn) return;
+  wakeOn = want;
+  console.log(`${stamp()} [wake] ${want ? 'listening again' : on ? 'paused: another assistant is listening to you' : 'paused (busy)'}`);
+  try { fs.writeSync(wakeCmd, want ? 'resume\n' : 'pause\n'); } catch { /* helper gone */ }
 }
 // The helper also hears recorded commands offline (localstt.js), so it runs even with the wake word off, unless speech is cloud-only.
 const sttMode = () => process.env.JARVIS_STT || 'auto';
@@ -113,6 +115,7 @@ const wakeSend = (line) => { try { if (wakeCmd) fs.writeSync(wakeCmd, `${line}\n
 const aecMode = () => process.env.JARVIS_AEC || 'off';
 audio.on('aec', (on) => { if (aecMode() === 'auto') { console.log(`${stamp()} [audio] ${on ? 'something is playing out loud: echo cancellation on' : 'quiet again: echo cancellation off'}`); wakeSend(`aec ${on ? 'on' : 'off'}`); } });
 audio.on('change', (now, was) => {
+  if (now.dictating !== was.dictating) wakeListening(!busy); // pauses or resumes the name detector
   if (now.call !== was.call) console.log(`${stamp()} [audio] ${now.call ? `a call is on (${now.callApps.join(', ')})${now.leaks ? `: ${assistantName()} will not speak aloud` : ''}` : 'the call ended'}`);
 });
 const quiet = () => !audioctx.speakNow(audio.state); // a call is using the microphone and the sound comes out of the speakers
