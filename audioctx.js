@@ -14,12 +14,15 @@ const { ensure } = require('./helpers');
 
 const OWN = [/^com\.github\.Electron/i, /^local\.jarvis\./i, /^com\.apple\.(CoreSpeech|speech|siri|assistant|audio|coreaudio|accessibility|VoiceOver|systemsound|notificationcenterui|controlcenter|universalaccess|SpeechRecognitionCore)/i];
 const isOther = (id) => id && !OWN.some((re) => re.test(id));
+// Apps that use the microphone for dictation or a voice chat with an AI, not a call: Jarvis may still speak while they listen.
+// Any other app recording still counts as a call, so an unknown call app never gets Jarvis talking into it.
+const NOT_CALLS = [/^com\.anthropic\.claudefordesktop/i, /^com\.openai\.chat/i];
 
 // The helper's "key=value" lines -> what matters.
 function classify(out) {
   const kv = Object.fromEntries(String(out).split('\n').filter((l) => l.includes('=')).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]));
   const list = (k) => (kv[k] ? kv[k].split(',').map((x) => x.trim()).filter(Boolean) : []);
-  const callApps = list('input').filter(isOther);
+  const callApps = list('input').filter((id) => isOther(id) && !NOT_CALLS.some((re) => re.test(id)));
   const mediaApps = list('playing').filter(isOther);
   return { output: kv.output || 'other', leaks: kv.leaks === 'yes', callApps, mediaApps, call: callApps.length > 0, media: mediaApps.length > 0 };
 }

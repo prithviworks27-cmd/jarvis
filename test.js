@@ -183,6 +183,21 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.match(await runWith(c, 'whatsapp_open_chat', { name: 'Ma' }), /Several chats match "Ma": Maa, Mansi/);
   }
   process.env.JARVIS_CONTROL_APPS = 'WhatsApp,Google Chrome'; // as before the WhatsApp block
+  {
+    // WhatsApp in the background: it is reopened, and one look per moment tells when it is in front with a window.
+    let looks = 0;
+    const scripts = [];
+    const bgOsa = async (script) => {
+      if (script.includes('frontmost is true') && script.includes('count of windows')) return ++looks < 3 ? 'Finder|0' : 'WhatsApp|1';
+      if (script.includes('frontmost is true')) return 'WhatsApp';
+      scripts.push(script); return '';
+    };
+    const bgWachat = async ([cmd]) => (cmd === 'state' ? { code: 0, out: 'title=Rishabh\nstatus=\ndraft=\nsend=no\nsearch=\nsearching=no' } : { code: 1, out: 'bad' });
+    const bg = require('./control')({ run: async () => '', osa: bgOsa, fn: (name) => ({ function: { name } }), wachat: bgWachat });
+    assert.match(await runWith(bg, 'whatsapp_send', {}), /box for Rishabh is empty/);
+    assert.strictEqual(looks, 3, 'looked until WhatsApp was in front, then stopped');
+    assert.ok(scripts.some((x) => x.includes('reopen')), 'a closed window is reopened');
+  }
   // Password-field rule in browsers: fail closed when the page cannot be asked (fake osa, nothing is typed).
   let field = 'text';
   const typed = [];
@@ -219,12 +234,12 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     yesParked = { run: async () => { ran++; return 'Pressed return.'; } };
     assert.strictEqual(await brain.ask('what is your name'), 'Hello, sir.');
     assert.strictEqual(ran, 1, 'anything else drops it without running');
-    for (const no of ["Okay, don't send it", 'yes but change it to hello', 'ok cancel that', 'send it to Maa instead', "sure, what's the weather"]) {
+    for (const no of ["Okay, don't send it", 'yes but change it to hello', 'ok cancel that', 'send it to Maa instead', "sure, what's the weather", "don't send", 'send nothing', 'Haha']) {
       yesParked = { run: async () => { ran++; return 'Pressed return.'; } };
       await brain.ask(no);
       assert.strictEqual(ran, 1, `"${no}" is not a yes`);
     }
-    for (const yes of ['Yes.', 'okay', 'Yes, please', 'yes sir', 'Send it', 'go ahead', 'haan', 'हाँ', 'ठीक है']) {
+    for (const yes of ['Yes.', 'okay', 'Yes, please', 'yes sir', 'Send it', 'go ahead', 'haan', 'हाँ', 'ठीक है', 'Send.', 'Bhej do.', 'Haan bhej do', 'Yes, send it.', 'Jarvis, send it', 'हाँ भेज दो', 'bhejo']) {
       yesParked = { run: async () => { ran++; return 'Pressed return.'; } };
       const before = ran;
       await brain.ask(yes);
@@ -327,6 +342,8 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     const A = require('./audioctx');
     const own = 'output=speakers\nleaks=yes\ninput=com.apple.CoreSpeech,com.github.Electron.helper,local.jarvis.wake\nplaying=com.apple.CoreSpeech,com.github.Electron.helper';
     assert.deepStrictEqual([A.classify(own).call, A.classify(own).media], [false, false], 'Jarvis itself is not a call or media');
+    assert.strictEqual(A.classify('output=speakers\nleaks=yes\ninput=com.anthropic.claudefordesktop.helper\nplaying=').call, false, "the Claude app's dictation is not a call");
+    assert.strictEqual(A.classify('output=speakers\nleaks=yes\ninput=com.example.unknownrecorder\nplaying=').call, true, 'an unknown recorder still counts as a call');
     const call = A.classify('output=speakers\nleaks=yes\ninput=com.apple.CoreSpeech,us.zoom.xos\nplaying=us.zoom.xos');
     assert.deepStrictEqual([call.call, call.media, call.callApps[0]], [true, true, 'us.zoom.xos']);
     assert.strictEqual(A.classify('').leaks, false);

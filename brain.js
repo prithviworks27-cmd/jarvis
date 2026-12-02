@@ -22,9 +22,11 @@ const USE_TOOLS = fn('use_tools', `Load more tools when none of yours fit the re
   { group: { type: 'string', enum: Object.keys(GROUPS) } }, ['group']);
 // The whole sentence must be the answer: "Okay, don't send it" or "yes but change it" is not a yes. Politeness after it is fine.
 // Devanagari has no word boundaries for \b, so it gets its own pattern.
-const POLITE = '(?:\\W+(?:please|sir|now|thanks|thank you|go ahead|do it|send it|jarvis))*\\W*$';
-const YES_EN = new RegExp(`^\\W*(?:yes|yeah|yep|yup|sure|confirm|go ahead|do it|send it|ok|okay|haan|han|haa|ji|theek hai|thik hai|kar do|bhej do)${POLITE}`, 'i');
-const YES_HI = /^[\s.,!?]*(?:हाँ|हां|जी|ठीक है|ठीक|कर दो|भेज दो)[\s.,!?]*$/;
+// "Send", "bhej do", "haan bhej do" and "yes, send it" answer "Shall I send it?" too.
+const POLITE = '(?:\\W+(?:please|sir|now|thanks|thank you|go ahead|do it|send it|send|jarvis|bhej do|bhejo|kar do|haan|ji|yes))*\\W*$';
+const YES_EN = new RegExp(`^\\W*(?:jarvis\\W+)?(?:yes|yeah|yep|yup|sure|confirm|go ahead|do it|send it|send|ok|okay|haan|han|haa|ji|theek hai|thik hai|kar do|bhej do|bhejo)${POLITE}`, 'i');
+const HI = '(?:हाँ|हां|जी|ठीक है|ठीक|कर दो|भेज दो|भेजो)';
+const YES_HI = new RegExp(`^[\\s.,!?]*${HI}(?:[\\s.,!?]+${HI})*[\\s.,!?]*$`);
 const isYes = (text) => YES_EN.test(text) || YES_HI.test(text);
 // Anything that may need a follow-up step or a spoken answer (a question, "and/then", or words like send/type/write that continue after opening something) takes the normal two-call path.
 const ASKS_SOMETHING = /\?|\b(and|then|also|after|before|send|type|write|reply|text|tell|ask|say|read|check|click|press|play|search|find|what|how|when|who|where|bhejo|bhej|likho|likh|batao|bata|dikhao|padho|kya|kaun|kab|kahan|kaise|aur|phir|fir)\b|[\u0900-\u097F]/i; // includes common Hinglish words and any Devanagari

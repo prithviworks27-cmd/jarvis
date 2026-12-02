@@ -160,26 +160,24 @@ module.exports = ({ run, osa, fn, paste = realPaste, browser, wachat = realWacha
     const [x, y, w, h] = (await osa('tell application "System Events" to tell process "WhatsApp" to return (position of window 1) & (size of window 1)')).split(',').map(Number);
     return { x, y, w, h };
   };
+  // "Is WhatsApp in front with a window?" in one script (each osascript costs about 0.25 s); it errors when WhatsApp is not running.
+  const WA_INFO = 'tell application "System Events" to return (name of first application process whose frontmost is true) & "|" & (count of windows of process "WhatsApp")';
   const waWindows = async () => Number(await osa('tell application "System Events" to tell process "WhatsApp" to return count of windows').catch(() => '0')) || 0;
   // Brings WhatsApp to the front with a window. A closed window (red button) does not come back with activate, so "reopen"
   // it, as clicking the Dock icon does. With Stage Manager the window can take a moment: wait until it exists, not a fixed time.
   const waFront = async () => {
     // One script for "is WhatsApp in front with a window?" (each osascript costs about 0.2 s); it errors when WhatsApp is not running.
-    const info = await osa('tell application "System Events" to return (name of first application process whose frontmost is true) & "|" & (count of windows of process "WhatsApp")').catch(() => '|0');
-    const [front, wins] = info.split('|');
-    if (front.toLowerCase() === 'whatsapp' && Number(wins) > 0) {
-      if (!allowedApps().includes('whatsapp')) throw new Error(`I am not allowed to control WhatsApp. Allowed apps are ${allowedApps().join(', ')}.`);
-      return;
-    }
+    const frontWithWindow = async () => { const [front, wins] = (await osa(WA_INFO).catch(() => '|0')).split('|'); return front.toLowerCase() === 'whatsapp' && Number(wins) > 0; };
+    const allowed = () => { if (!allowedApps().includes('whatsapp')) throw new Error(`I am not allowed to control WhatsApp. Allowed apps are ${allowedApps().join(', ')}.`); };
+    if (await frontWithWindow()) return allowed();
     // Quit entirely, it has to start and load its chats first, which takes several seconds. A closed window does not come back
     // with activate alone, so "reopen" it, as clicking the Dock icon does. With Stage Manager the window can take a moment.
     const cold = !(await run('pgrep', ['-x', 'WhatsApp']).then(() => true, () => false));
     if (cold) await run('open', ['-a', 'WhatsApp']);
     await osa('tell application "WhatsApp"\nreopen\nactivate\nend tell');
-    for (let i = 0; i < (cold ? 200 : 30); i++) {
-      await sleep(100);
-      if ((await frontApp().catch(() => '')).toLowerCase() === 'whatsapp' && await waWindows() > 0) break;
-    }
+    let ready = false;
+    for (const until = Date.now() + (cold ? 20000 : 3000); !ready && Date.now() < until;) { await sleep(100); ready = await frontWithWindow(); }
+    if (ready) { if (cold) await sleep(3000); return allowed(); } // the window shows before the chat list is ready to search
     if (await waWindows() === 0) throw new Error(cold ? 'I started WhatsApp but its window did not appear within 20 seconds. Ask the user to try again in a moment.' : 'WhatsApp is open but its window did not come back. Ask the user to click WhatsApp in the Dock, then try again.');
     if (cold) await sleep(3000); // the window shows before the chat list is ready to search
     await requireAllowed();
@@ -342,16 +340,16 @@ function run(argv) {
     return `${app}|${(await waState().catch(() => ({ title: '?' }))).title}`;
   };
 
-  async function openChatAX(spoken) {
-    await waFront();
+  async function openChatAX(spoken, { fronted = false } = {}) {
+    if (!fronted) await waFront();
+    let searched = false;
     let now = await waState();
     if (now.searching === 'yes') { await leaveSearch(); now = await waState(); }
     if (squash(now.title) === squash(spoken)) return { title: now.title, already: true };
     const press = async (kind, row) => {
       const r = await wachat(['press', kind, row.section || '', row.name]);
       if (r.code !== 0) return null;
-      await sleep(250);
-      await leaveSearch();
+      if (searched) { await sleep(250); await leaveSearch(); } // a row pressed from the plain chat list needs no search cleanup
       for (let i = 0; i < 12; i++) { // the title names the chat once it is open
         const st = await waState();
         if (squash(st.title) === squash(row.name)) return { title: st.title, already: false };
@@ -364,6 +362,7 @@ function run(argv) {
     if (listPick.row && listPick.exact) { const got = await press('list', listPick.row); if (got) return got; }
     // 2. Search: it covers every chat, and its results are labelled (Chats / Groups in common), so a group is never taken for a person.
     await stillInWhatsApp();
+    searched = true;
     await osa('on run argv\ntell application "System Events"\nkeystroke "f" using {command down}\ndelay 0.15\nkeystroke "a" using {command down}\ndelay 0.1\nkeystroke (item 1 of argv)\nend tell\nend run', spoken);
     let results = [], last = '';
     for (let i = 0; i < 14; i++) { // wait for the results to appear and stop changing
@@ -382,9 +381,9 @@ function run(argv) {
   }
 
   // Puts `text` in the message box and reads it back. Replaces the draft unless append.
-  async function typeInChatAX(text, append, expectTitle) {
+  async function typeInChatAX(text, append, expectTitle, fronted = false) {
     if (/[\r\n\t]/.test(text)) throw new Error('Only single-line text can be typed.');
-    await waFront();
+    if (!fronted) await waFront();
     const before = await waState();
     if (expectTitle && squash(before.title) !== squash(expectTitle)) throw new Error(`WhatsApp is showing ${before.title || 'a different chat'}, not ${expectTitle}, so I typed nothing.`);
     if ((await wachat(['click-composer'])).code !== 0) throw new Error('I could not find the message box in WhatsApp, so I typed nothing.');
@@ -475,8 +474,8 @@ function run(argv) {
     whatsapp_open_chat: {
       def: fn('whatsapp_open_chat', 'Open the WhatsApp chat with a person or group by name (instant if it is already open). Does not type or send anything. If it fails, do not retry: tell the user.', { name: { type: 'string' } }, ['name']),
       run: logged('whatsapp_open_chat', async ({ name }) => {
-        const who = await resolveName(name);
-        return viaAX(async () => { const o = await openChatAX(who); return o.already ? `The WhatsApp chat for ${o.title} is already open.` : `Opened the WhatsApp chat for ${o.title}.`; }, () => openChat(who));
+        const who = resolveName(name); // read Contacts while WhatsApp comes forward
+        return viaAX(async () => { await waFront(); const o = await openChatAX(await who, { fronted: true }); return o.already ? `The WhatsApp chat for ${o.title} is already open.` : `Opened the WhatsApp chat for ${o.title}.`; }, async () => openChat(await who));
       }),
     },
     type_in_whatsapp_chat: {
@@ -491,15 +490,22 @@ function run(argv) {
       def: fn('whatsapp_type_to', 'Open the WhatsApp chat with a person (instant if already open) and put a message in its box WITHOUT sending: it replaces any draft unless append is true. Use for "send/type/write hi to Rishabh". Then the user is asked whether to send.',
         { name: { type: 'string' }, text: { type: 'string', description: 'only the message itself, never the user\'s instructions such as "tell him" or "also add"' }, append: { type: 'boolean', description: 'true only when the user says to add to what is already typed' } }, ['name', 'text']),
       run: logged('whatsapp_type_to', async ({ name, text, append }) => {
-        const who = await resolveName(name);
+        const who = resolveName(name); // read Contacts while WhatsApp comes forward
         return viaAX(async () => {
-          const o = await openChatAX(who);
-          const t = await typeInChatAX(text, !!append, o.title);
-          return `${o.already ? `The WhatsApp chat for ${o.title} is already open.` : `Opened the WhatsApp chat for ${o.title}.`} Typed in its message box${t.replaced ? ` (it replaced an earlier draft: "${t.replaced.slice(0, 60)}")` : ''}, not sent. ${await offerSendAX(t.title, t.draft)}`;
+          const t0 = Date.now();
+          await waFront();
+          const t1 = Date.now();
+          const o = await openChatAX(await who, { fronted: true });
+          const t2 = Date.now();
+          const t = await typeInChatAX(text, !!append, o.title, true);
+          const t3 = Date.now();
+          const ask = await offerSendAX(t.title, t.draft);
+          console.log(`[whatsapp] front ${t1 - t0} ms, open chat ${t2 - t1} ms, type ${t3 - t2} ms, ask ${Date.now() - t3} ms`);
+          return `${o.already ? `The WhatsApp chat for ${o.title} is already open.` : `Opened the WhatsApp chat for ${o.title}.`} Typed in its message box${t.replaced ? ` (it replaced an earlier draft: "${t.replaced.slice(0, 60)}")` : ''}, not sent. ${ask}`;
         }, async () => {
           const win = await waWindow().catch(() => null);
-          const opened = await openChat(who);
-          return `${opened} ${await typeInChat(text, win && await waWindow(), !!append)} ${await offerSend(who)}`;
+          const opened = await openChat(await who);
+          return `${opened} ${await typeInChat(text, win && await waWindow(), !!append)} ${await offerSend(await who)}`;
         });
       }),
     },

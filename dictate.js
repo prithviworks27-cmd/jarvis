@@ -13,11 +13,14 @@ const cleanDictation = (raw) => {
 
 // Paste instead of typing key by key: instant (typing 20 characters key by key takes seconds), and it handles Hindi and any other
 // script. Your clipboard text is put back afterwards. Callers check what kind of field has focus first.
+// The old clipboard comes back in the background (the caller does not wait half a second for it); the next paste waits for that first,
+// or it would save the text just pasted as "your clipboard" and put the wrong thing back.
+let restoring = Promise.resolve();
 async function paste(text) {
+  await restoring;
   const old = await exec('pbpaste', []).catch(() => '');
   await osa('on run argv\nset the clipboard to (item 1 of argv)\ntell application "System Events" to keystroke "v" using command down\nend run', text);
-  await sleep(250); // let the app read the clipboard before it changes back
-  if (old) await osa('on run argv\nset the clipboard to (item 1 of argv)\nend run', old);
+  restoring = sleep(250).then(() => (old ? osa('on run argv\nset the clipboard to (item 1 of argv)\nend run', old) : null)).catch(() => {}); // let the app read the clipboard first
 }
 
 async function pasteText(text) {
