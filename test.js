@@ -623,6 +623,10 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     const R = (s, c = ctx) => local.route(s, c);
     assert.deepStrictEqual(await R('Jarvis, please open Spotify.'), { tool: 'open_app', args: { name: 'Spotify' } });
     assert.deepStrictEqual(await R('open chrome'), { tool: 'open_app', args: { name: 'Google Chrome' } });
+    const sc = { ...ctx, shortcutNamed: async (n) => (n.replace(/\s/g, '') === 'goodnight' ? 'Good Night' : '') };
+    assert.deepStrictEqual(await R('Jarvis, run Good Night.', sc), { tool: 'run_shortcut', args: { name: 'Good Night' } }, 'an exact shortcut name runs with no model');
+    assert.deepStrictEqual(await R('run the good night shortcut', sc), { tool: 'run_shortcut', args: { name: 'Good Night' } });
+    assert.strictEqual(await R('run a marathon', sc), null, 'not a shortcut: the model decides');
     assert.deepStrictEqual(await R('spotify kholo'), { tool: 'open_app', args: { name: 'Spotify' } });
     assert.deepStrictEqual(await R('open settings'), { tool: 'open_app', args: { name: 'System Settings' } });
     assert.strictEqual(await R('open youtube'), null, 'not an installed app: the model decides (site? chat?)');
@@ -804,6 +808,26 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.strictEqual(say('what time is it'), 'English', 'clear English switches back');
     assert.strictEqual(say('मुझे आज का मौसम बताओ'), 'Hindi', 'Devanagari is Hindi');
     assert.strictEqual(say('Open Rishabh chat'), 'English');
+  }
+  // Timed reminders and events: local time in, pieces for AppleScript out; a past or impossible time is refused.
+  {
+    const T = require('./tools');
+    const now = new Date(2026, 11, 2, 19, 0);
+    const w = T.localTime('2026-12-03T18:30', now);
+    assert.deepStrictEqual(w.args, ['2026', '12', '3', String(18 * 3600 + 30 * 60)]);
+    assert.strictEqual(w.date.getHours(), 18);
+    assert.deepStrictEqual(T.localTime('2026-12-03 09:05', now).args.slice(1), ['12', '3', String(9 * 3600 + 5 * 60)], 'a space works like T');
+    assert.throws(() => T.localTime('2026-12-02T18:00', now), /already passed/, '6 pm said at 7 pm must not land in the past');
+    assert.throws(() => T.localTime('2026-02-30T10:00', now), /not a real date/);
+    assert.throws(() => T.localTime('tomorrow at 6', now), /YYYY-MM-DDTHH:MM/);
+    // Shortcuts: exact name, the only partial match, or ask; risky-sounding ones wait for a yes.
+    const names = ['Good Night', 'Good Morning', 'Send ETA to Maa', 'Focus Work'];
+    assert.strictEqual(T.pickShortcut('good night', names).name, 'Good Night');
+    assert.strictEqual(T.pickShortcut('the focus work shortcut', names).name, 'Focus Work');
+    assert.deepStrictEqual(T.pickShortcut('good', names).ambiguous, ['Good Night', 'Good Morning']);
+    assert.strictEqual(T.pickShortcut('eta', names).name, 'Send ETA to Maa');
+    assert.ok(T.pickShortcut('play chess', names).none);
+    assert.ok(T.RISKY_SHORTCUT.test('Send ETA to Maa') && T.RISKY_SHORTCUT.test('Unlock front door') && !T.RISKY_SHORTCUT.test('Good Night'));
   }
   // ---- Measuring: word error rate, tool scoring and the timing summary ----
   {

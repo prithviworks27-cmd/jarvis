@@ -52,6 +52,48 @@ async function describeScreen(question) {
   }
 }
 
+// "2026-12-03T18:00" (the user's local time) -> the Date, and the pieces AppleScript needs: [year, month, day, seconds after midnight].
+// A time that has passed is refused, so "at 6" said at 7 pm cannot quietly land in the past.
+function localTime(at, now = new Date()) {
+  const m = String(at || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})/);
+  if (!m) throw new Error('Give the time as YYYY-MM-DDTHH:MM in local time.');
+  const date = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  if (date.getMonth() !== +m[2] - 1 || date.getDate() !== +m[3] || +m[4] > 23 || +m[5] > 59) throw new Error(`${at} is not a real date and time.`);
+  if (date.getTime() < now.getTime() - 60000) throw new Error(`${spokenTime(date)} has already passed. Ask the user for a later time.`);
+  return { date, args: [m[1], String(+m[2]), String(+m[3]), String(+m[4] * 3600 + +m[5] * 60)] };
+}
+const spokenTime = (d) => d.toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', hour12: true });
+// Builds the AppleScript date `d` from items 2 to 5 of argv (day 1 first, so moving to a shorter month cannot overflow).
+const AS_DATE = 'set d to current date\nset day of d to 1\nset year of d to (item 2 of argv as integer)\nset month of d to (item 3 of argv as integer)\nset day of d to (item 4 of argv as integer)\nset time of d to (item 5 of argv as integer)';
+
+// ---- Apple Shortcuts: anything the user builds in the Shortcuts app becomes a voice command ("run Good Night"). ----
+const execOut = (cmd, args, ms) => new Promise((resolve, reject) => execFile(cmd, args, { timeout: ms }, (err, out, errout) => {
+  // `shortcuts run` exits 0 even when it fails, so its error text decides.
+  const problem = String(errout || '').trim();
+  if (err || /^Error:/m.test(problem)) reject(new Error((problem || err.message).replace(/^Error:\s*/, '').split('\n')[0]));
+  else resolve(String(out));
+}));
+let shortcutCache = { at: 0, names: [] };
+const shortcutNames = async () => {
+  if (Date.now() - shortcutCache.at > 60000) shortcutCache = { at: Date.now(), names: (await execOut('shortcuts', ['list'], 15000)).split('\n').map((s) => s.trim()).filter(Boolean) };
+  return shortcutCache.names;
+};
+// Which shortcut was meant: the exact name (spaces and case aside), else the only one whose name contains what was said, else the closest sounding.
+function pickShortcut(said, names) {
+  const sq = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const q = sq(String(said).replace(/\bshortcut\b/gi, ''));
+  if (!q) return { none: true };
+  const exact = names.find((n) => sq(n) === q);
+  if (exact) return { name: exact };
+  const part = names.filter((n) => sq(n).includes(q) || q.includes(sq(n)));
+  if (part.length === 1) return { name: part[0] };
+  if (part.length > 1) return { ambiguous: part };
+  const near = closest(said, names);
+  return near ? { name: near } : { none: true };
+}
+// The name is all Jarvis can see of what a shortcut does: these ones wait for the user's yes.
+const RISKY_SHORTCUT = /\b(send|message|text|mail|email|call|delete|remove|erase|clear|post|publish|tweet|share|pay|buy|order|transfer|upload|unlock|open (the )?(door|garage|gate))/i;
+
 const fn = (name, description, properties = {}, required = []) => ({
   type: 'function',
   function: { name, description, parameters: { type: 'object', properties, required } },
@@ -181,20 +223,51 @@ end run`, String(Math.max(1, Math.round(Number(days) || 1))));
     },
   },
   list_reminders: {
-    def: fn('list_reminders', 'List incomplete reminders.'),
+    def: fn('list_reminders', 'List incomplete reminders, with their time when they have one.'),
     run: async () => (await osa(`tell application "Reminders"
 set out to ""
 repeat with r in (reminders whose completed is false)
-  set out to out & (name of r) & linefeed
+  set itemText to name of r
+  try
+    set d to due date of r
+    if d is not missing value then set itemText to itemText & " (due " & (d as string) & ")"
+  end try
+  set out to out & itemText & linefeed
 end repeat
 return out
 end tell`)) || 'No open reminders.',
   },
   add_reminder: {
-    def: fn('add_reminder', 'Add a reminder.', { title: { type: 'string' } }, ['title']),
-    run: async ({ title }) => {
-      await osa('on run argv\ntell application "Reminders" to make new reminder with properties {name:(item 1 of argv)}\nend run', title);
-      return `Reminder added: ${title}.`;
+    def: fn('add_reminder', 'Add a reminder to the Reminders app (it syncs to the iPhone). With `at`, it alerts at that local time: "remind me at 6 to call Maa", "remind me tomorrow morning to pay rent".',
+      { title: { type: 'string', description: 'what to remember, e.g. "Call Maa"' }, at: { type: 'string', description: 'local time YYYY-MM-DDTHH:MM, only when the user gave a time or day' } }, ['title']),
+    run: async ({ title, at }) => {
+      const name = String(title || '').trim().slice(0, 200);
+      if (!name) throw new Error('What should the reminder say?');
+      if (!at) {
+        await osa('on run argv\ntell application "Reminders" to make new reminder with properties {name:(item 1 of argv)}\nend run', name);
+        return `Reminder added: ${name} (no time).`;
+      }
+      const when = localTime(at);
+      await osa(`on run argv\n${AS_DATE}\ntell application "Reminders" to make new reminder with properties {name:(item 1 of argv), due date:d, remind me date:d}\nend run`, name, ...when.args);
+      return `Reminder added: ${name}, alerting ${spokenTime(when.date)}.`;
+    },
+  },
+  add_calendar_event: {
+    def: fn('add_calendar_event', 'Add an event to the Calendar app at a local time: "add a meeting with Rishabh tomorrow at 3", "block 2 hours on Friday at 10 for the launch video". No invitations are sent.',
+      { title: { type: 'string' }, start: { type: 'string', description: 'local time YYYY-MM-DDTHH:MM' }, minutes: { type: 'number', description: 'length, default 60' } }, ['title', 'start']),
+    run: async ({ title, start, minutes }) => {
+      const name = String(title || '').trim().slice(0, 200);
+      if (!name) throw new Error('What is the event called?');
+      const when = localTime(start);
+      const length = Math.round(Number(minutes) || 60);
+      if (!(length >= 5 && length <= 24 * 60)) throw new Error('An event can last from 5 minutes to a day.');
+      const cal = await osa(`on run argv\n${AS_DATE}\nset e to d + (item 6 of argv as integer) * minutes
+tell application "Calendar"
+  set cal to first calendar whose writable is true
+  make new event at end of events of cal with properties {summary:(item 1 of argv), start date:d, end date:e}
+  return name of cal
+end tell\nend run`, name, ...when.args, String(length));
+      return `Event added to the ${cal} calendar: ${name}, ${spokenTime(when.date)}, ${length} minutes.`;
     },
   },
   gmail_unread: {
@@ -302,9 +375,40 @@ tools.web_search = {
   },
 };
 
+tools.list_shortcuts = {
+  readOnly: true,
+  def: fn('list_shortcuts', "List the user's Apple Shortcuts by name."),
+  run: async () => { const n = await shortcutNames(); return n.length ? n.join('\n') : 'There are no shortcuts yet. The user can make them in the Shortcuts app.'; },
+};
+tools.run_shortcut = {
+  def: fn('run_shortcut', 'Run one of the user\'s Apple Shortcuts by name ("run Good Night", "turn on focus mode" when a shortcut does that). Pass input only if the shortcut needs text. If unsure of the name, call list_shortcuts first. Ones that sound like they send, pay or delete ask the user first.',
+    { name: { type: 'string' }, input: { type: 'string', description: 'text to hand to the shortcut, only if needed' } }, ['name']),
+  run: async ({ name, input }) => {
+    const names = await shortcutNames();
+    const pick = pickShortcut(name, names);
+    if (pick.ambiguous) throw new Error(`Several shortcuts match "${name}": ${pick.ambiguous.slice(0, 5).join(', ')}. Ask the user which one.`);
+    if (pick.none) throw new Error(`There is no shortcut called "${name}". The user's shortcuts: ${names.slice(0, 15).join(', ') || 'none yet'}.`);
+    const go = async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-shortcut-'));
+      try {
+        const args = ['run', pick.name, '--output-path', path.join(dir, 'out.txt'), '--output-type', 'public.plain-text'];
+        if (input) { fs.writeFileSync(path.join(dir, 'in.txt'), String(input)); args.push('--input-path', path.join(dir, 'in.txt')); }
+        await execOut('shortcuts', args, 60000);
+        let said = '';
+        try { said = fs.readFileSync(path.join(dir, 'out.txt'), 'utf8').trim().slice(0, 1000); } catch { /* the shortcut returned nothing */ }
+        return said ? `The shortcut "${pick.name}" returned: ${said}` : `Ran the shortcut "${pick.name}".`;
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    return RISKY_SHORTCUT.test(pick.name) ? control.confirm(`Run the shortcut "${pick.name}".`, go, async () => 'shortcuts') : go();
+  },
+};
+
 // Internal checks for the fast paths (local.js). Never sent to the model.
 tools.__front_app = { hidden: true, def: fn('__front_app', 'internal'), run: () => osa('tell application "System Events" to get name of first application process whose frontmost is true') };
 tools.__discord_running = { hidden: true, def: fn('__discord_running', 'internal'), run: () => run('pgrep', ['-x', 'Discord']).then(() => 'yes', () => 'no') };
+tools.__shortcut_named = { hidden: true, def: fn('__shortcut_named', 'internal'), run: async ({ name }) => { const n = (await shortcutNames()).find((s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') === String(name).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')); return n || ''; } };
 tools.__music_open = { hidden: true, def: fn('__music_open', 'internal'), run: async () => ((await Promise.all(['Spotify', 'Music'].map((a) => run('pgrep', ['-x', a]).then(() => true, () => false)))).some(Boolean) ? 'yes' : 'no') };
 
 // One call for "what's my day": every part is fetched at once, and a part that fails is just left out.
@@ -349,4 +453,4 @@ async function runTool(name, args) {
   }
 }
 
-module.exports = { browser, definitions, definitionsFor, groupsFor, GROUPS, isReadOnly, runTool, takePending: control.takePending, events };
+module.exports = { localTime, pickShortcut, RISKY_SHORTCUT, browser, definitions, definitionsFor, groupsFor, GROUPS, isReadOnly, runTool, takePending: control.takePending, events };

@@ -48,6 +48,12 @@ async function route(raw, ctx = {}) {
     if (n) return { tool: 'youtube_play_nth', args: { n } };
   }
 
+  // "Run Good Night": only a shortcut with exactly that name (the tool itself asks first for ones that sound risky).
+  if ((m = t.match(/^run\s+(?:the\s+|my\s+)?(.+?)(?:\s+shortcut)?$/)) && ctx.shortcutNamed) {
+    const name = await ctx.shortcutNamed(m[1]);
+    return name ? { tool: 'run_shortcut', args: { name } } : null;
+  }
+
   // Open an app: only an exact installed app name. "open youtube" / "open rishabh" are for the model (site, chat).
   if ((m = t.match(/^(?:open|launch|start|switch to)\s+(?:the\s+)?(.+?)(?:\s+app)?$/) || t.match(/^(.+?)\s+(?:kholo|khol do|khol de|chalu karo|open karo)$/))) {
     const app = exactApp(m[1], ctx.apps || installedApps());

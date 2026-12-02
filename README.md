@@ -80,6 +80,8 @@ Speech recognition (Whisper) is good but spells unusual names by sound: "Claude"
 ## More skills
 
 All free, no new keys. Try:
+- **Your Apple Shortcuts:** "Run Good Night", "run my focus shortcut". Anything you build in the Shortcuts app becomes a voice command (lights, Focus modes, scenes, posting, whatever your shortcuts do), and if a shortcut returns text, Jarvis says it. Ones whose name sounds like they send, pay, delete or unlock ask you first. "What shortcuts do I have?" lists them.
+- **Reminders and events with a time:** "Remind me at 6 to call Maa", "remind me tomorrow morning to pay rent", "add a meeting with Rishabh on Friday at 3 for 30 minutes". Reminders alert on your Mac and iPhone (Reminders app); events go into the first calendar you can write to, with no invitations sent. Jarvis says the day and time back so you can catch a mistake, and refuses a time that has already passed.
 - **GitHub** (uses your own `gh` login: `gh auth login` once): "Anything new on GitHub?", "Any open PRs or CI failures on my jarvis repo?", "Open an issue in jarvis called fix the wake word" (asks you to confirm before posting).
 - **Files** (your home folder only): "Find my resume", "Summarise the PDF in Downloads called invoice", "Open my notes folder". PDFs are read with macOS's own PDFKit; Word/RTF with `textutil`. It never reads keys, `.env` files, keychains or browser data, and never opens programs.
 - **Music:** "Pause the music", "Next song", "What's playing?", "Play Coldplay" (your Music library first, else a Spotify or YouTube Music search).
