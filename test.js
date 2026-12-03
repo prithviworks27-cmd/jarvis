@@ -234,12 +234,12 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     yesParked = { run: async () => { ran++; return 'Pressed return.'; } };
     assert.strictEqual(await brain.ask('what is your name'), 'Hello, sir.');
     assert.strictEqual(ran, 1, 'anything else drops it without running');
-    for (const no of ["Okay, don't send it", 'yes but change it to hello', 'ok cancel that', 'send it to Maa instead', "sure, what's the weather", "don't send", 'send nothing', 'Haha', 'mat bhejo', 'send mat karo', 'nahi, mat bhejo']) {
+    for (const no of ["Okay, don't send it", 'yes but change it to hello', 'ok cancel that', 'send it to Maa instead', "sure, what's the weather", "don't send", 'send nothing', 'Haha', 'mat bhejo', 'send mat karo', 'nahi, mat bhejo', 'delete the other one', 'no, remove the second one', 'mat hatao']) {
       yesParked = { run: async () => { ran++; return 'Pressed return.'; } };
       await brain.ask(no);
       assert.strictEqual(ran, 1, `"${no}" is not a yes`);
     }
-    for (const yes of ['Yes.', 'okay', 'Yes, please', 'yes sir', 'Send it', 'go ahead', 'haan', 'हाँ', 'ठीक है', 'Send.', 'Bhej do.', 'Haan bhej do', 'Yes, send it.', 'Jarvis, send it', 'हाँ भेज दो', 'bhejo', 'Send kar do.', 'Haan send karo', 'Bhejdo', 'bhej de', 'haan kardo']) {
+    for (const yes of ['Yes.', 'okay', 'Yes, please', 'yes sir', 'Send it', 'go ahead', 'haan', 'हाँ', 'ठीक है', 'Send.', 'Bhej do.', 'Haan bhej do', 'Yes, send it.', 'Jarvis, send it', 'हाँ भेज दो', 'bhejo', 'Send kar do.', 'Haan send karo', 'Bhejdo', 'bhej de', 'haan kardo', 'Yes, delete it.', 'Delete it', 'yeah remove it', 'haan hata do', 'Yes, delete that']) {
       yesParked = { run: async () => { ran++; return 'Pressed return.'; } };
       const before = ran;
       await brain.ask(yes);

@@ -8,7 +8,7 @@ const { closest } = require('./fuzzy');
 const run = (cmd, args) =>
   new Promise((resolve, reject) =>
     execFile(cmd, args, { timeout: 30000 }, (err, out, errout) =>
-      err ? reject(new Error((errout || err.message).trim())) : resolve(out.trim())));
+      err ? reject(new Error((errout.trim() || (err.killed ? `${cmd} timed out` : `${cmd} failed (exit ${err.code})`)))) : resolve(out.trim()))); // never err.message: it holds the whole script
 
 // Script args go through AppleScript's `argv`, never string-spliced into the script.
 const osa = (script, ...args) => run('osascript', ['-e', script, ...args]);
