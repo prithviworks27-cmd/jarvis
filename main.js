@@ -182,7 +182,7 @@ async function handleAudio(buf) {
     caption({ you });
     // Slow request (research, a briefing, WhatsApp): say "One moment" so silence does not feel like a hang. JARVIS_FILLER=0 turns it off.
     let filling = null;
-    if (process.env.JARVIS_FILLER !== '0') fillerTimer = setTimeout(() => { if (mine === turn) filling = quiet() ? null : speech.filler(); }, Number(process.env.JARVIS_FILLER_MS) || 2500);
+    if (process.env.JARVIS_FILLER !== '0') fillerTimer = setTimeout(() => { if (mine === turn) filling = quiet() ? null : speech.filler(); }, Number(process.env.JARVIS_FILLER_MS) || 3500); // a reply must wait for a filler to finish: 2.5 s held up replies ready at 3 s
     jarvis = await ask(you, { stats, onTool: (name, args) => { tools.push({ name, args }); if (mine === turn && TOOL_WORDS[name]) caption({ doing: TOOL_WORDS[name] }); } });
     t2 = Date.now();
     clearTimeout(fillerTimer);

@@ -101,7 +101,7 @@ Everything a file, page, search result or GitHub title says is treated as data, 
 ## Smarter and faster
 
 - **No more long hangs:** if the main model has not answered in 9 seconds (`JARVIS_LLM_TIMEOUT_MS`), the smaller model answers instead. Rate limits and server errors fall back the same way.
-- **"One moment, sir."** When something takes longer than 2.5 seconds, Jarvis says so. Each phrase is made once in his normal voice and kept in `~/Library/Application Support/JARVIS/voice-cache`, so it is instant and costs no daily voice quota. `JARVIS_FILLER=0` turns it off.
+- **"One moment, sir."** When something takes longer than 3.5 seconds, Jarvis says so. Each phrase is made once in his normal voice and kept in `~/Library/Application Support/JARVIS/voice-cache`, so it is instant and costs no daily voice quota. `JARVIS_FILLER=0` turns it off.
 - **Interrupt him by name (barge-in):** while Jarvis is talking, say "Jarvis" and he stops and listens. `JARVIS_BARGE_IN=0` turns it off.
 - **Follow-up listening:** when Jarvis asks you something ("Shall I go ahead?"), he listens for your answer straight away, with no name or hotkey. Say nothing and it ends quietly. `JARVIS_FOLLOW_UP=0` turns it off.
 - **Fast commands skip the model:** whole, unambiguous commands run directly on your Mac in tens of milliseconds instead of waiting 1 to 12 seconds on the network: "open Notes" (only an app that is exactly installed), "volume up / down / to 30", "mute", "pause / next song" (only when Spotify or Music is open), "scroll down", "go to the top", "lock the screen", "dark mode on", "what time is it", "what's the date", and "send it" with WhatsApp in front. Anything with an extra clause ("open Spotify and play…") or an unknown name ("open YouTube") still goes to the model. If a fast command fails Jarvis says so; it never retries through the model, so nothing runs twice.
@@ -179,7 +179,7 @@ Needs the **Accessibility** permission (typing/clicking) and **Automation** for 
 | `JARVIS_BRAIN` / `JARVIS_LOCAL_URL` / `JARVIS_LOCAL_MODEL` | auto / `http://127.0.0.1:11434/v1` / picked from the server: the local backup model |
 | `JARVIS_FALLBACK_MODEL` | `openai/gpt-oss-20b` (used when the main one is slow, busy or rate limited) |
 | `JARVIS_LLM_TIMEOUT_MS` | `6000`: how long to wait for the main model before asking the fallback |
-| `JARVIS_FILLER` / `JARVIS_FILLER_MS` | on / `2500`: say "One moment" when a request takes longer than this |
+| `JARVIS_FILLER` / `JARVIS_FILLER_MS` | on / `3500`: say "One moment" when a request takes longer than this |
 | `JARVIS_BARGE_IN` | on: saying the name while Jarvis talks interrupts him (`0` = off) |
 | `JARVIS_FOLLOW_UP` | on: listen for the answer when Jarvis asks a question (`0` = off) |
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | none: free keys from developer.spotify.com, for playing exact songs |

@@ -24,6 +24,8 @@ const SAY_BACK = new Set(['add_reminder', 'add_calendar_event']);
 const askedQuestion = (result) => (String(result).match(/exactly: "([\s\S]+)" and wait for their answer\.?$/) || [])[1] || '';
 // Words that mean the request goes on after this step ("…and add a meeting"), so the model must take the next step.
 const MORE_TO_DO = /\b(and|then|also|after|before|aur|phir|fir)\b/i;
+// Words that mean the user wants to see a Google page themselves.
+const SHOW_GOOGLE = /\b(open|show|google|browser|tab|results?|khol|kholo|dikha|dikhao)\b/i;
 // The model can ask for a tool group the request did not obviously need (handled here, not in tools.js).
 const USE_TOOLS = fn('use_tools', `Load more tools when none of yours fit the request, then use them. Groups: control (type, click, press keys, WhatsApp, Discord voice, browser tabs), github (repos, pull requests, issues, CI), files (find, read, open files and PDFs), media (play or control music; YouTube channels, search and playing videos), web (search the web for answers, read a page), system (battery, disk, dark mode, timers, calculator).`,
   { group: { type: 'string', enum: Object.keys(GROUPS) } }, ['group']);
@@ -244,11 +246,14 @@ async function ask(userText, { onTool, stats = {} } = {}) {
   let quietOnly = !ASKS_SOMETHING.test(userText);
 
   const runCall = async (call) => {
-    const name = call.function.name;
+    let name = call.function.name;
     let args = {};
     try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* model sent bad JSON; tool will report missing args */ }
     // A browser is only honoured when the user's own words name it: the model otherwise fills the field in "to be helpful".
     if (args.browser && !new RegExp(`\\b(?:${Object.keys(BROWSER_WORDS).join('|')})\\b`, 'i').test(userText)) delete args.browser;
+    // web_search only puts a Google tab on screen and returns nothing to read; asked a question, the model sometimes opens it anyway
+    // and needs another step. Unless the user asked to see Google, the real search runs instead.
+    if (name === 'web_search' && !SHOW_GOOGLE.test(userText)) { name = 'search_web'; delete args.browser; }
     if (name === 'use_tools') {
       if (!GROUPS[args.group]) return `Error: there is no tool group called ${args.group}.`;
       groups.add(args.group);
