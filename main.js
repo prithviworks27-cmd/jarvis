@@ -168,7 +168,7 @@ async function handleAudio(buf) {
   let fillerTimer;
   // One line per command for `npm run timing` (no words), and the recording itself only with JARVIS_REPLAY_SAVE=1.
   const t0 = Date.now();
-  let you = '', t1 = 0, t2 = 0, spokeAt = 0, heardAt = 0, voice = '', jarvis = '', failed = false;
+  let you = '', t1 = 0, t2 = 0, spokeAt = 0, heardAt = 0, voice = '', jarvis = '', failed = '';
   const stats = {}, tools = [];
   try {
     if (!process.env.GROQ_API_KEY) throw new Error('GROQ_API_KEY missing. Copy .env.example to .env and add your key.');
@@ -200,7 +200,7 @@ async function handleAudio(buf) {
     // Jarvis asked something ("Shall I go ahead?"): listen for the answer straight away, no name or hotkey needed. JARVIS_FOLLOW_UP=0 turns it off.
     send({ state: 'idle', followUp: process.env.JARVIS_FOLLOW_UP !== '0' && !audio.state.call && /\?\s*$/.test(jarvis) });
   } catch (e) {
-    failed = true;
+    failed = String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 160); // the reason, for `npm run timing` (no words you said)
     clearTimeout(fillerTimer);
     if (mine === turn) await oops(e);
   } finally {

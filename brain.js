@@ -20,14 +20,18 @@ const QUIET = new Set(['whatsapp_open_chat', 'switch_tab', 'open_app', 'open_url
 // Reminders and events are said back ("Reminder added: Call Maa, alerting Thursday at 6:00 pm."), so a wrong day or time is caught at once.
 // Done in code: the model sometimes answers SILENT after them anyway.
 const SAY_BACK = new Set(['add_reminder', 'add_calendar_event']);
+// The question a parked action asks, word for word ("Send "Hi" to Prithviraj?" may itself hold quotes).
+const askedQuestion = (result) => (String(result).match(/exactly: "([\s\S]+)" and wait for their answer\.?$/) || [])[1] || '';
+// Words that mean the request goes on after this step ("…and add a meeting"), so the model must take the next step.
+const MORE_TO_DO = /\b(and|then|also|after|before|aur|phir|fir)\b/i;
 // The model can ask for a tool group the request did not obviously need (handled here, not in tools.js).
 const USE_TOOLS = fn('use_tools', `Load more tools when none of yours fit the request, then use them. Groups: control (type, click, press keys, WhatsApp, Discord voice, browser tabs), github (repos, pull requests, issues, CI), files (find, read, open files and PDFs), media (play or control music; YouTube channels, search and playing videos), web (search the web for answers, read a page), system (battery, disk, dark mode, timers, calculator).`,
   { group: { type: 'string', enum: Object.keys(GROUPS) } }, ['group']);
 // The whole sentence must be the answer: "Okay, don't send it" or "yes but change it" is not a yes. Politeness after it is fine.
 // Devanagari has no word boundaries for \b, so it gets its own pattern.
 // "Send", "bhej do", "haan bhej do" and "yes, send it" answer "Shall I send it?" too.
-const POLITE = '(?:\\W+(?:please|sir|now|thanks|thank you|go ahead|do it|send it|send|jarvis|bhej do|bhejo|kar do|haan|ji|yes))*\\W*$';
-const YES_EN = new RegExp(`^\\W*(?:jarvis\\W+)?(?:yes|yeah|yep|yup|sure|confirm|go ahead|do it|send it|send|ok|okay|haan|han|haa|ji|theek hai|thik hai|kar do|bhej do|bhejo)${POLITE}`, 'i');
+const POLITE = '(?:\\W+(?:please|sir|now|thanks|thank you|go ahead|do it|send it|send|jarvis|bhej do|bhej de|bhejo|bhejdo|kar do|kardo|kar de|karo|haan|ji|yes))*\\W*$';
+const YES_EN = new RegExp(`^\\W*(?:jarvis\\W+)?(?:yes|yeah|yep|yup|sure|confirm|go ahead|do it|send it|send|ok|okay|haan|han|haa|ji|theek hai|thik hai|kar do|kardo|bhej do|bhej de|bhejo|bhejdo)${POLITE}`, 'i');
 const HI = '(?:हाँ|हां|जी|ठीक है|ठीक|कर दो|भेज दो|भेजो)';
 const YES_HI = new RegExp(`^[\\s.,!?]*${HI}(?:[\\s.,!?]+${HI})*[\\s.,!?]*$`);
 const isYes = (text) => YES_EN.test(text) || YES_HI.test(text);
@@ -109,7 +113,7 @@ async function cloudChat(messages, tools) {
   const rescued = await salvage(res, tools);
   if (rescued) return rescued;
   // Now and then the model writes a tool call Groq cannot parse (400 tool_use_failed). It is random, so one retry usually works.
-  if (res.status === 400 && /tool_use_failed/.test(await res.clone().text())) res = await request(MODEL, messages, tools);
+  if (res.status === 400 && /tool_use_failed/.test(await res.clone().text())) res = await request(MODEL, messages, tools, SLOW_MS); // a retry once waited 14 s
   if (res.status === 400 && /tool_use_failed/.test(await res.clone().text())) res = await request(FALLBACK_MODEL, messages, tools); // still failing: the other model
   if (res.status === 408 || res.status === 429 || res.status >= 500) res = await request(FALLBACK_MODEL, messages, tools);
   if (res.status === 429) {
@@ -219,7 +223,7 @@ async function ask(userText, { onTool, stats = {} } = {}) {
       const result = await runTool(quick.tool, quick.args);
       if (mine !== gen) return '';
       if (/^Error/.test(result)) reply = `Sorry, ${process.env.JARVIS_USER_NAME || 'sir'}. ${result.replace(/^Error:\s*/, '').split(/(?<=[.!?])\s/)[0]}`;
-      else if (/^CONFIRMATION REQUIRED/.test(result)) reply = (result.match(/exactly: "([^"]+)"/) || [])[1] || '';
+      else if (/^CONFIRMATION REQUIRED/.test(result)) reply = askedQuestion(result);
       else if (quick.tool === 'run_shortcut') reply = (result.match(/returned: ([\s\S]+)$/) || [])[1] || ''; // a shortcut's answer is said aloud
     }
     console.log(`[brain] answered locally (no model): ${quick.tool || 'say'}`);
@@ -293,6 +297,14 @@ async function ask(userText, { onTool, stats = {} } = {}) {
     });
     // use_tools alone only loaded tools: the real work still needs the next step.
     if (quietOnly && !msg.tool_calls.every((c) => c.function.name === 'use_tools')) { reply = 'SILENT'; break; } // action done: no second model call needed
+    // When the tools already said what Jarvis must say, say it without a second model call (about 0.6-1.1 s): a parked action's
+    // question ("Shall I send it?"), or a new reminder's confirmation. English only: in Hindi the model words it.
+    if (language === 'English' && !results.some((r) => /^Error/.test(r))) {
+      const asks = results.map(askedQuestion).filter(Boolean);
+      const own = msg.tool_calls.every((c, k) => askedQuestion(results[k]) || SAY_BACK.has(c.function.name) || QUIET.has(c.function.name));
+      if (asks.length) { reply = [...confirmations, ...asks].join(' '); break; } // the system prompt says: ask it and stop
+      if (own && confirmations.length && !MORE_TO_DO.test(userText)) { reply = confirmations.join(' '); break; }
+    }
   }
   reply = unrepeat(reply) || 'My apologies, I could not complete that.';
   history.push({ role: 'assistant', content: reply }); // tool chatter is dropped from memory on purpose

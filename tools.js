@@ -102,6 +102,19 @@ async function calendarEvents(days) {
   return parts.map((p) => p.trim()).filter(Boolean).join('\n') || 'No events.';
 }
 
+// iCloud once removed a reminder a few seconds after Reminders had accepted it. So look for it again a little later; if it is gone,
+// add it once more, and if that does not stay either, say so out loud instead of leaving a reminder the user thinks exists.
+const reminderExists = (id) => osa('on run argv\ntell application "Reminders" to return exists reminder id (item 1 of argv)\nend run', id).then((r) => r !== 'false', () => true);
+function keepReminder(name, id, make, { wait = 4000, check = reminderExists } = {}) {
+  const later = (fn) => setTimeout(fn, wait).unref?.();
+  later(async () => {
+    if (await check(id)) return;
+    console.log(`[reminders] "${name}" disappeared after it was added (iCloud sync); adding it again`);
+    const again = await make().catch(() => '');
+    later(async () => { if (!again || !(await check(again))) events.emit('announce', `Sorry, ${process.env.JARVIS_USER_NAME || 'sir'}: your reminder "${name}" did not stay in Reminders. Please add it in the Reminders app.`); });
+  });
+}
+
 // ---- Apple Shortcuts: anything the user builds in the Shortcuts app becomes a voice command ("run Good Night"). ----
 const execOut = (cmd, args, ms) => new Promise((resolve, reject) => execFile(cmd, args, { timeout: ms }, (err, out, errout) => {
   // `shortcuts run` exits 0 even when it fails, so its error text decides.
@@ -263,13 +276,12 @@ end tell`)) || 'No open reminders.',
     run: async ({ title, at }) => {
       const name = String(title || '').trim().slice(0, 200);
       if (!name) throw new Error('What should the reminder say?');
-      if (!at) {
-        await osa('on run argv\ntell application "Reminders" to make new reminder with properties {name:(item 1 of argv)}\nend run', name);
-        return `Reminder added: ${name} (no time).`;
-      }
-      const when = localTime(at);
-      await osa(`on run argv\n${AS_DATE}\ntell application "Reminders" to make new reminder with properties {name:(item 1 of argv), due date:d, remind me date:d}\nend run`, name, ...when.args);
-      return `Reminder added: ${name}, alerting ${spokenTime(when.date)}.`;
+      const when = at ? localTime(at) : null;
+      const make = () => (when
+        ? osa(`on run argv\n${AS_DATE}\ntell application "Reminders"\nset r to make new reminder with properties {name:(item 1 of argv), due date:d, remind me date:d}\nreturn id of r\nend tell\nend run`, name, ...when.args)
+        : osa('on run argv\ntell application "Reminders"\nset r to make new reminder with properties {name:(item 1 of argv)}\nreturn id of r\nend tell\nend run', name));
+      keepReminder(name, await make(), make);
+      return when ? `Reminder added: ${name}, alerting ${spokenTime(when.date)}.` : `Reminder added: ${name} (no time).`;
     },
   },
   add_calendar_event: {
@@ -473,4 +485,4 @@ async function runTool(name, args) {
   }
 }
 
-module.exports = { localTime, pickShortcut, RISKY_SHORTCUT, browser, definitions, definitionsFor, groupsFor, GROUPS, isReadOnly, runTool, takePending: control.takePending, events };
+module.exports = { keepReminder, localTime, pickShortcut, RISKY_SHORTCUT, browser, definitions, definitionsFor, groupsFor, GROUPS, isReadOnly, runTool, takePending: control.takePending, events };

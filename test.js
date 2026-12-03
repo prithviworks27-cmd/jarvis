@@ -234,12 +234,12 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     yesParked = { run: async () => { ran++; return 'Pressed return.'; } };
     assert.strictEqual(await brain.ask('what is your name'), 'Hello, sir.');
     assert.strictEqual(ran, 1, 'anything else drops it without running');
-    for (const no of ["Okay, don't send it", 'yes but change it to hello', 'ok cancel that', 'send it to Maa instead', "sure, what's the weather", "don't send", 'send nothing', 'Haha']) {
+    for (const no of ["Okay, don't send it", 'yes but change it to hello', 'ok cancel that', 'send it to Maa instead', "sure, what's the weather", "don't send", 'send nothing', 'Haha', 'mat bhejo', 'send mat karo', 'nahi, mat bhejo']) {
       yesParked = { run: async () => { ran++; return 'Pressed return.'; } };
       await brain.ask(no);
       assert.strictEqual(ran, 1, `"${no}" is not a yes`);
     }
-    for (const yes of ['Yes.', 'okay', 'Yes, please', 'yes sir', 'Send it', 'go ahead', 'haan', 'हाँ', 'ठीक है', 'Send.', 'Bhej do.', 'Haan bhej do', 'Yes, send it.', 'Jarvis, send it', 'हाँ भेज दो', 'bhejo']) {
+    for (const yes of ['Yes.', 'okay', 'Yes, please', 'yes sir', 'Send it', 'go ahead', 'haan', 'हाँ', 'ठीक है', 'Send.', 'Bhej do.', 'Haan bhej do', 'Yes, send it.', 'Jarvis, send it', 'हाँ भेज दो', 'bhejo', 'Send kar do.', 'Haan send karo', 'Bhejdo', 'bhej de', 'haan kardo']) {
       yesParked = { run: async () => { ran++; return 'Pressed return.'; } };
       const before = ran;
       await brain.ask(yes);
@@ -261,17 +261,25 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     const keep = require.cache[brainPath];
     delete require.cache[brainPath];
     require.cache[toolsPath2] = { id: toolsPath2, filename: toolsPath2, loaded: true, exports: { definitions: [], definitionsFor: () => [], groupsFor: () => new Set(), GROUPS: {}, isReadOnly: () => false, takePending: () => null,
-      runTool: async (name) => (name === 'add_reminder' ? 'Reminder added: Call Maa, alerting Thursday, 3 December at 6:00 pm.' : '') } };
+      runTool: async (name) => (name === 'add_reminder' ? 'Reminder added: Call Maa, alerting Thursday, 3 December at 6:00 pm.'
+        : name === 'whatsapp_type_to' ? 'Opened the WhatsApp chat for Prithviraj. Typed in its message box, not sent. CONFIRMATION REQUIRED, nothing has been done yet. Ask the user exactly: "Send "Hi" to Prithviraj?" and wait for their answer.' : '') } };
     const b2 = require('./brain');
     require.cache[toolsPath2] = realTools2;
     require.cache[brainPath] = keep;
     const realFetch2 = global.fetch;
-    let step = 0;
-    global.fetch = async () => ({ status: 200, ok: true, json: async () => ({ choices: [{ message: step++ === 0
-      ? { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'add_reminder', arguments: '{"title":"Call Maa","at":"2026-12-03T18:00"}' } }] }
-      : { content: 'SILENT' } }] }) });
+    let step = 0, call = null;
+    const toolCall = (name, args) => ({ content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
+    global.fetch = async () => ({ status: 200, ok: true, json: async () => ({ choices: [{ message: step++ === 0 ? call : { content: 'SILENT' } }] }) });
     try {
+      call = toolCall('add_reminder', { title: 'Call Maa', at: '2026-12-03T18:00' });
       assert.strictEqual(await b2.ask('remind me at 6 to call Maa'), 'Reminder added: Call Maa, alerting Thursday, 3 December at 6:00 pm.');
+      assert.strictEqual(step, 1, 'the tool already said it: no second model call');
+      step = 0; call = toolCall('whatsapp_type_to', { name: 'Prithviraj', text: 'Hi' });
+      assert.strictEqual(await b2.ask('send Prithviraj a message saying hi'), 'Send "Hi" to Prithviraj?', 'the parked question is asked word for word, quotes and all');
+      assert.strictEqual(step, 1, 'no second model call for a confirmation question');
+      step = 0; call = toolCall('add_reminder', { title: 'Call Maa', at: '2026-12-03T18:00' });
+      await b2.ask('remind me at 6 to call Maa and also add a meeting tomorrow');
+      assert.strictEqual(step, 2, 'more to do after this step: the model takes the next one');
     } finally { global.fetch = realFetch2; }
   }
   // YouTube: the right channel is picked, lists are read from YouTube's own data, and "the second one" uses the list Jarvis opened.
@@ -841,6 +849,23 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.throws(() => T.localTime('2026-12-02T18:00', now), /already passed/, '6 pm said at 7 pm must not land in the past');
     assert.throws(() => T.localTime('2026-02-30T10:00', now), /not a real date/);
     assert.throws(() => T.localTime('tomorrow at 6', now), /YYYY-MM-DDTHH:MM/);
+    // A reminder that iCloud removed is added again once; if that one goes too, Jarvis says so.
+    {
+      const said = [];
+      const onAnnounce = (t) => said.push(t);
+      T.events.on('announce', onAnnounce);
+      const gone = new Set(['r1']);
+      let made = 0;
+      T.keepReminder('Call Maa', 'r1', async () => `r${++made + 1}`, { wait: 5, check: async (id) => !gone.has(id) });
+      await new Promise((r) => setTimeout(r, 40));
+      assert.strictEqual(made, 1, 'a vanished reminder is added again once');
+      assert.strictEqual(said.length, 0, 'the second one stayed: nothing to say');
+      gone.add('r3');
+      T.keepReminder('Pay rent', 'r1', async () => 'r3', { wait: 5, check: async (id) => !gone.has(id) });
+      await new Promise((r) => setTimeout(r, 40));
+      assert.match(said[0] || '', /"Pay rent" did not stay in Reminders/);
+      T.events.off('announce', onAnnounce);
+    }
     // Shortcuts: exact name, the only partial match, or ask; risky-sounding ones wait for a yes.
     const names = ['Good Night', 'Good Morning', 'Send ETA to Maa', 'Focus Work'];
     assert.strictEqual(T.pickShortcut('good night', names).name, 'Good Night');
@@ -849,6 +874,14 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.strictEqual(T.pickShortcut('eta', names).name, 'Send ETA to Maa');
     assert.ok(T.pickShortcut('play chess', names).none);
     assert.ok(T.RISKY_SHORTCUT.test('Send ETA to Maa') && T.RISKY_SHORTCUT.test('Unlock front door') && !T.RISKY_SHORTCUT.test('Good Night'));
+  }
+  // Long replies start speaking after their first sentence; short ones stay in one piece.
+  {
+    const { splitForSpeech } = require('./speak');
+    assert.deepStrictEqual(splitForSpeech('Done, sir.'), ['Done, sir.']);
+    const news = 'Here are the top headlines, sir. India beat Australia by six wickets in Perth. Markets closed higher on Friday after a quiet week.';
+    assert.deepStrictEqual(splitForSpeech(news), ['Here are the top headlines, sir.', 'India beat Australia by six wickets in Perth. Markets closed higher on Friday after a quiet week.']);
+    assert.strictEqual(splitForSpeech('It is 25.8 degrees in Delhi with a light breeze from the north-west, sir, and it should stay clear until about 6 p.m. today, when clouds roll in.').length, 1, 'no split inside a number or "p.m. today"');
   }
   // ---- Measuring: word error rate, tool scoring and the timing summary ----
   {
@@ -863,12 +896,12 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.match(M.matchTools(want, [{ name: 'whatsapp_open_chat', args: { name: 'Rishabh' } }]).why, /called whatsapp_open_chat, expected whatsapp_type_to/);
     assert.ok(M.matchTools([], []).ok, 'a question that needs no tool');
     const sum = M.summarise([{ sttMs: 400, brainMs: 900, llm: [{ ms: 800, model: 'a' }], voiceMs: 600, firstSoundMs: 1900, stt: 'cloud', voice: 'orpheus' },
-      { sttMs: 600, brainMs: 50, llm: [], fast: true, stt: 'offline' }, { sttMs: 500, brainMs: 2000, llm: [{ ms: 900, model: 'a' }, { ms: 1000, model: 'b' }], error: true }]);
+      { sttMs: 600, brainMs: 50, llm: [], fast: true, stt: 'offline' }, { sttMs: 500, brainMs: 2000, llm: [{ ms: 900, model: 'a' }, { ms: 1000, model: 'b' }], error: 'The language model timed out.' }]);
     assert.match(sum, /3 commands/);
     assert.match(sum, /speech to text\s+median\s+500 ms\s+slowest 10%\s+600 ms/);
     assert.match(sum, /answered without a model: 1 of 3/);
     assert.match(sum, /models: a 2, b 1/);
-    assert.match(sum, /errors: 1/);
+    assert.match(sum, /errors: 1 \(The language model timed out\.\)/, 'the reason is shown');
   }
   // ---- New skills: calculator, guards on files and web addresses, tool groups, timers ----
   const extras = require('./extras');

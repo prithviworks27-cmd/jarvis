@@ -129,6 +129,16 @@ async function playWith(synth, parts, from, mine) {
   }
 }
 
+// Short replies: one request. Longer ones: the first sentence on its own, so the voice starts about a second sooner while the
+// rest is made (news took 2.1 s to its first sound in one piece). Over 400 characters: sentence by sentence. A sentence ends at
+// . ! or ? followed by a space and a capital, so "6:00 p.m. today" or "25.8 degrees" stay whole.
+function splitForSpeech(text) {
+  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z"'“])/);
+  if (text.length > 400) return sentences;
+  if (text.length < 100 || sentences.length < 2) return [text];
+  return [sentences[0], sentences.slice(1).join(' ')];
+}
+
 // JARVIS_TTS: unset = Orpheus, then Kokoro, then macOS; "kokoro" = Kokoro first; "say" = macOS only.
 async function speak(text, { onStart: told } = {}) {
   stop();
@@ -139,7 +149,7 @@ async function speak(text, { onStart: told } = {}) {
   // Short replies: one request. Long ones: sentence by sentence (split after sentence ends only, so "25.8 degrees" stays whole).
   // Hindi (Devanagari) replies: Orpheus and Kokoro only speak English, so use the Mac's built-in Hindi voice.
   if (/[\u0900-\u097F]/.test(clean)) { started('say'); return say(clean, process.env.JARVIS_HINDI_VOICE || 'Lekha'); }
-  const parts = clean.length <= 400 ? [clean] : clean.split(/(?<=[.!?])\s+/);
+  const parts = splitForSpeech(clean);
   const mode = process.env.JARVIS_TTS;
   const chain = mode === 'say' ? [] : mode === 'kokoro' ? [kokoro] : [orpheus, kokoro];
 
@@ -187,4 +197,4 @@ async function filler() {
 // Makes the filler clips in the background a little after start-up (three voice requests, once ever).
 const warmFillers = () => setTimeout(async () => { for (const t of fillers()) await clip(t).catch(() => {}); }, 15000).unref?.();
 
-module.exports = { speak, stop, warm, shutdown, filler, warmFillers, restFor };
+module.exports = { speak, stop, warm, shutdown, filler, warmFillers, restFor, splitForSpeech };

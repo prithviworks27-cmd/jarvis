@@ -59,7 +59,7 @@ function summarise(entries) {
     `model calls per command: ${count(e.map((x) => (x.llm || []).length))}`,
     `models: ${count(e.flatMap((x) => (x.llm || []).map((c) => c.model)))}`,
     `speech to text by: ${count(e.map((x) => x.stt).filter(Boolean))}   voice by: ${count(e.map((x) => x.voice).filter(Boolean))}`,
-    `errors: ${e.filter((x) => x.error).length}`,
+    `errors: ${e.filter((x) => x.error).length}${e.some((x) => typeof x.error === 'string') ? ` (${[...new Set(e.map((x) => x.error).filter((x) => typeof x === 'string'))].slice(-3).join(' | ')})` : ''}`,
   ].filter(Boolean).join('\n');
 }
 
