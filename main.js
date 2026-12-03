@@ -219,7 +219,7 @@ async function announce(text, tries = 0) {
   const mine = turn;
   caption({ reply: text });
   if (quiet()) { notify(text); return; } // a call is using the microphone: show it instead
-  send({ state: 'speaking', bargeIn: bargeIn() });
+  send({ state: 'speaking', bargeIn: bargeIn() && !new RegExp(`\\b${assistantName()}\\b`, 'i').test(text) }); // "…in jarvis, sir" must not wake it
   await speech.speak(text);
   if (mine === turn) send({ state: 'idle' });
 }
