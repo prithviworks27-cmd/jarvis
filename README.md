@@ -80,6 +80,9 @@ Speech recognition (Whisper) is good but spells unusual names by sound: "Claude"
 ## More skills
 
 All free, no new keys. Try:
+- **Rewrite the text you selected:** select text in any app and say "make this more polite", "fix the grammar", "translate this to Hindi" or "shorten this". Jarvis reads it with Cmd+C (your clipboard is put back), rewrites it, reads the result back and replaces the selection only after your yes, and only in the same app. Password fields are skipped.
+- **iMessage and SMS:** "Send an iMessage to Maa saying I'll be late", "text Rishabh on Messages: on my way". The number or email comes from Contacts, Jarvis asks "Send … to Maa on Messages?" first, and it falls back to SMS through your iPhone when iMessage cannot reach them. A plain "message" or "send" still means WhatsApp.
+- **Meeting heads-up:** five minutes before a timed event in your own calendars, Jarvis says "Your standup starts in 5 minutes, sir" (as a notification instead while you are on a call). It opens Calendar hidden if it is not running. `JARVIS_MEETING_NOTICE_MIN` changes the lead time; `0` turns it off.
 - **Your Apple Shortcuts:** "Run Good Night", "run my focus shortcut". Anything you build in the Shortcuts app becomes a voice command (lights, Focus modes, scenes, posting, whatever your shortcuts do), and if a shortcut returns text, Jarvis says it. Ones whose name sounds like they send, pay, delete or unlock ask you first. "What shortcuts do I have?" lists them.
 - **Reminders and events with a time:** "Remind me at 6 to call Maa", "remind me tomorrow morning to pay rent", "add a meeting with Rishabh on Friday at 3 for 30 minutes". Reminders alert on your Mac and iPhone (Reminders app); events go into the first calendar you can write to, with no invitations sent. Jarvis says the day and time back so you can catch a mistake, and refuses a time that has already passed.
 - **GitHub** (uses your own `gh` login: `gh auth login` once): "Anything new on GitHub?", "Any open PRs or CI failures on my jarvis repo?", "Open an issue in jarvis called fix the wake word" (asks you to confirm before posting).
@@ -185,6 +188,7 @@ Needs the **Accessibility** permission (typing/clicking) and **Automation** for 
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | none: free keys from developer.spotify.com, for playing exact songs |
 | `JARVIS_AEC` / `JARVIS_DUCK` / `JARVIS_CALL_SPEAK` | auto / on / off: echo cancellation while playing, volume ducking while listening, speaking during calls |
 | `JARVIS_CAPTIONS` | off: `1` shows captions above the character |
+| `JARVIS_MEETING_NOTICE_MIN` | `5`: minutes before a meeting that Jarvis mentions it (`0` = off) |
 | `JARVIS_QUIET_MS` | `1000`: how long a pause ends what you are saying. Raise it (`1300`) if you get cut off mid-sentence |
 | `JARVIS_REPLAY_SAVE` / `JARVIS_REPLAY_DIR` | off / `~/Library/Application Support/JARVIS/replay`: keep each command's recording for `npm run replay` |
 

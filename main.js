@@ -9,7 +9,7 @@ const { transcribe, setLocal, lastEngine } = require('./stt');
 const measure = require('./measure');
 const offline = require('./localstt')({ send: (line) => wakeSend(line) });
 const { ask, cancel } = require('./brain');
-const { events, browser, runTool } = require('./tools');
+const { events, browser, runTool, startMeetingNotices } = require('./tools');
 const speech = require('./speak');
 const audioctx = require('./audioctx');
 const { cleanDictation, pasteText } = require('./dictate');
@@ -272,6 +272,7 @@ if (gotLock) app.whenReady().then(async () => {
   // Holiday and birthday calendars are slow to search: read them early, but only if Calendar is already open (never launch it unasked).
   setTimeout(() => execFile('pgrep', ['-x', 'Calendar'], (err) => { if (!err) runTool('calendar_events', { days: 1 }); }), 20000).unref?.();
   events.on('announce', (text) => announce(text));
+  startMeetingNotices(); // "Your standup starts in 5 minutes, sir."
   ipcMain.on('listen-start', () => {
     browser.noteFront(); turn++; busy = true; speech.stop(); cancel(); wakeListening(false); cue('Tink');
     // Something is playing out loud: lower it while the command is spoken, so it is not part of what is heard.

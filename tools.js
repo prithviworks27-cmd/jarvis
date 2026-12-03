@@ -115,6 +115,58 @@ function keepReminder(name, id, make, { wait = 4000, check = reminderExists } = 
   });
 }
 
+// ---- Meeting heads-up: a few minutes before an event in your own calendars, Jarvis says so (as a notification during a call). ----
+// Timed events (not all-day ones) starting within `minutes`, in calendars you can write to: [{ title, start }] with start in ms.
+async function eventsStartingSoon(minutes, now = Date.now()) {
+  const out = await osa(`on run argv
+set n to current date
+set e to n + (item 1 of argv as integer) * minutes
+set sep to ASCII character 9
+set out to ""
+tell application "Calendar"
+  repeat with c in calendars
+    if writable of c then
+      repeat with ev in (every event of c whose start date > n and start date ≤ e and allday event is false)
+        set out to out & (summary of ev) & sep & ((start date of ev) - n) & linefeed
+      end repeat
+    end if
+  end repeat
+end tell
+return out
+end run`, String(minutes));
+  return out.split('\n').filter((l) => l.includes('\t')).map((l) => { const [title, secs] = l.split('\t'); return { title: title.trim(), start: now + Number(secs) * 1000 }; })
+    .filter((e) => e.title && Number.isFinite(e.start));
+}
+// What to say now: each event once, when it is `lead` minutes or less away. `said` remembers what was already said.
+function dueNotices(events, now, lead, said, who = 'sir') {
+  const out = [];
+  for (const e of events) {
+    const key = `${e.title}|${Math.round(e.start / 60000)}`;
+    const mins = Math.round((e.start - now) / 60000);
+    if (said.has(key) || e.start <= now || mins > lead) continue;
+    said.add(key);
+    out.push(mins <= 0 ? `${e.title} is starting now, ${who}.` : `Your ${e.title} starts in ${mins} minute${mins === 1 ? '' : 's'}, ${who}.`);
+  }
+  return out;
+}
+// Checks once a minute (JARVIS_MEETING_NOTICE_MIN, default 5; 0 turns it off). Calendar is opened hidden once if it is not running,
+// because asking it about events otherwise opens it in front.
+function startMeetingNotices() {
+  const lead = Number(process.env.JARVIS_MEETING_NOTICE_MIN ?? 5);
+  if (!(lead > 0)) return;
+  const said = new Set();
+  let opened = false;
+  const tick = async () => {
+    try {
+      if (!opened && !(await run('pgrep', ['-x', 'Calendar']).then(() => true, () => false))) { await run('open', ['-g', '-j', '-a', 'Calendar']); opened = true; return; }
+      opened = true;
+      for (const text of dueNotices(await eventsStartingSoon(lead + 1), Date.now(), lead, said, process.env.JARVIS_USER_NAME || 'sir')) events.emit('announce', text);
+    } catch (e) { console.error(`[meetings] ${e.message}`); }
+  };
+  setTimeout(tick, 15000).unref?.();
+  setInterval(tick, 60000).unref?.();
+}
+
 // ---- Apple Shortcuts: anything the user builds in the Shortcuts app becomes a voice command ("run Good Night"). ----
 const execOut = (cmd, args, ms) => new Promise((resolve, reject) => execFile(cmd, args, { timeout: ms }, (err, out, errout) => {
   // `shortcuts run` exits 0 even when it fails, so its error text decides.
@@ -462,7 +514,7 @@ for (const name of ['weather', 'news', 'wikipedia', 'look_at_screen', 'get_clipb
 // Tool groups the brain can leave out of a request. Core tools (no group) are always sent. A group is sent when the request
 // (or the one before it, for follow-ups such as "and the second one?") sounds like it, or when the model calls use_tools.
 const GROUPS = {
-  control: /discord|\bmute me\b|deafen|\bvoice (call|channel)\b|whats ?app|chat|message|\btype\b|\bwrite\b|\btext\b|press|click|\btabs?\b|chrome|safari|brave|browser|\bkeys?\b|send|reply|button|scroll|bhej|likh|dabao|khol/i,
+  control: /rewrite|rephrase|polite|grammar|spelling|translate|shorten|formal|selected|selection|imessage|\bsms\b|discord|\bmute me\b|deafen|\bvoice (call|channel)\b|whats ?app|chat|message|\btype\b|\bwrite\b|\btext\b|press|click|\btabs?\b|chrome|safari|brave|browser|\bkeys?\b|send|reply|button|scroll|bhej|likh|dabao|khol/i,
   github: /git ?hub|\brepos?\b|repositor|pull request|\bprs?\b|\bissues?\b|commit|\bci\b|\bbuild\b|workflow|pipeline|notification/i,
   files: /\bfiles?\b|folder|document|\bpdf\b|resume|\bcv\b|\bdocs?\b|download|desktop|finder|spreadsheet|notes? file|\.(txt|md|pdf|docx?)\b/i,
   media: /music|song|\bplay|pause|resume|\bskip|next track|previous|\btrack|spotify|playing|album|artist|playlist|gaana|gana|youtube|channel|\bvideos?\b|\bwatch|shorts|\b(first|second|third|fourth|fifth)\b/i,
@@ -485,4 +537,4 @@ async function runTool(name, args) {
   }
 }
 
-module.exports = { keepReminder, localTime, pickShortcut, RISKY_SHORTCUT, browser, definitions, definitionsFor, groupsFor, GROUPS, isReadOnly, runTool, takePending: control.takePending, events };
+module.exports = { startMeetingNotices, dueNotices, eventsStartingSoon, keepReminder, localTime, pickShortcut, RISKY_SHORTCUT, browser, definitions, definitionsFor, groupsFor, GROUPS, isReadOnly, runTool, takePending: control.takePending, events };

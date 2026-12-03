@@ -892,6 +892,62 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
     assert.deepStrictEqual(splitForSpeech(news), ['Here are the top headlines, sir.', 'India beat Australia by six wickets in Perth. Markets closed higher on Friday after a quiet week.']);
     assert.strictEqual(splitForSpeech('It is 25.8 degrees in Delhi with a light breeze from the north-west, sir, and it should stay clear until about 6 p.m. today, when clouds roll in.').length, 1, 'no split inside a number or "p.m. today"');
   }
+  // Rewrite the selected text: read through the clipboard (which is put back), rewritten, and pasted only on the user's yes, in the same app.
+  {
+    let clip = 'what was on the clipboard', front = 'Slack', selected = 'hey can u send the file asap';
+    const pasted = [];
+    const rOsa = async (script, ...a) => {
+      if (script.includes('AXSubrole')) return '';
+      if (script.includes('frontmost is true')) return front;
+      if (script.includes('set the clipboard to')) { clip = a[0]; return ''; }
+      if (script.includes('keystroke "c"')) { if (selected) clip = selected; return ''; }
+      return '';
+    };
+    const c = require('./control')({ run: async (cmd) => (cmd === 'pbpaste' ? clip : ''), osa: rOsa, fn: (name) => ({ function: { name } }), paste: async (t) => { pasted.push(t); },
+      rewrite: async (t, how) => `Hi, could you please send the file soon? [${how}]` });
+    const r = await runWith(c, 'rewrite_selection', { instruction: 'make it polite' });
+    assert.match(r, /CONFIRMATION REQUIRED[\s\S]*Shall I replace it with: “Hi, could you please send the file soon\? \[make it polite\]”\?/);
+    assert.strictEqual(clip, 'what was on the clipboard', 'the clipboard is put back');
+    assert.strictEqual(pasted.length, 0, 'nothing is pasted before the yes');
+    assert.match(await c.takePending().run(), /Replaced the selected text in Slack/);
+    assert.deepStrictEqual(pasted, ['Hi, could you please send the file soon? [make it polite]']);
+    await runWith(c, 'rewrite_selection', { instruction: 'shorten it' });
+    front = 'Mail';
+    await assert.rejects(c.takePending().run(), /moved to a different place/, 'a selection in another app is never replaced');
+    front = 'Slack'; selected = '';
+    assert.match(await runWith(c, 'rewrite_selection', { instruction: 'fix it' }), /Nothing is selected in Slack/);
+  }
+  // iMessage: the contact's phone number from Contacts, asked first, then sent through Messages.
+  {
+    const sent = [];
+    const mOsa = async (script, ...a) => {
+      if (script.includes('get name of people')) return 'Maa\nMansi\nPrithviraj';
+      if (script.includes('every person whose name contains')) {
+        const book = { Maa: ['+91 98765 43210', 'maa@example.com'], Mansi: ['mansi@example.com'], Prithviraj: [] };
+        return Object.entries(book).filter(([n]) => n.includes(a[0])).map(([n, h]) => [n, ...h].join('\t')).join('\n');
+      }
+      if (script.includes('service type = iMessage')) { sent.push([a[0], a[1]]); return 'iMessage'; }
+      return '';
+    };
+    const c = require('./control')({ run: async () => '', osa: mOsa, fn: (name) => ({ function: { name } }) });
+    const r = await runWith(c, 'imessage_send_to', { name: 'Maa', text: "I'll be late" });
+    assert.match(r, /CONFIRMATION REQUIRED[\s\S]*Send “I'll be late” to Maa on Messages\?/);
+    assert.strictEqual(sent.length, 0, 'nothing is sent before the yes');
+    assert.strictEqual(await c.takePending().run(), 'Sent to Maa by iMessage.');
+    assert.deepStrictEqual(sent, [["I'll be late", '+91 98765 43210']], 'the phone number is used before the email');
+    assert.match(await runWith(c, 'imessage_send_to', { name: 'Ma', text: 'hi' }), /Several contacts match "Ma": Maa, Mansi/);
+    assert.match(await runWith(c, 'imessage_send_to', { name: 'Prithviraj', text: 'hi' }), /no contact called Prithviraj with a phone number or email/);
+  }
+  // Meeting heads-up: each event once, a few minutes before it starts.
+  {
+    const T = require('./tools');
+    const now = Date.UTC(2026, 11, 4, 10, 0);
+    const said = new Set();
+    const evs = [{ title: 'Standup', start: now + 4.6 * 60000 }, { title: 'Lunch', start: now + 40 * 60000 }];
+    assert.deepStrictEqual(T.dueNotices(evs, now, 5, said, 'sir'), ['Your Standup starts in 5 minutes, sir.']);
+    assert.deepStrictEqual(T.dueNotices(evs, now + 60000, 5, said, 'sir'), [], 'said once only');
+    assert.deepStrictEqual(T.dueNotices([{ title: 'Review', start: now + 61000 }], now, 5, said, 'sir'), ['Your Review starts in 1 minute, sir.']);
+  }
   // ---- Measuring: word error rate, tool scoring and the timing summary ----
   {
     const M = require('./measure');
