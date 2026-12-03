@@ -92,14 +92,22 @@ async function calendarEvents(days) {
   const today = new Date().toDateString();
   for (const k of fixedCalendars.keys()) if (!k.startsWith(today)) fixedCalendars.delete(k);
   const key = `${today}|${n}`;
-  let fixed = fixedCalendars.get(key);
-  if (!fixed || Date.now() - fixed.at > 6 * 3600000) {
-    fixed = { at: Date.now(), text: osa(calendarScript(false), n) };
+  // Calendar answers one question at a time, and India Holidays alone has taken 17 s: your own calendars are asked first, and the
+  // subscribed ones only once that answer is in, so they can never hold it up.
+  const ownRead = osa(calendarScript(true), n);
+  // shortcut: subscribed calendars are read only for today and tomorrow (30 days of India Holidays took 89 s); an EventKit helper would lift it.
+  let fixed = Number(n) <= 2 ? fixedCalendars.get(key) : null;
+  if (Number(n) <= 2 && (!fixed || Date.now() - fixed.at > 6 * 3600000)) {
+    fixed = { at: Date.now(), text: ownRead.catch(() => '').then(() => osa(calendarScript(false), n)) };
     fixedCalendars.set(key, fixed);
     fixed.text.catch(() => fixedCalendars.delete(key)); // a failed read is tried again next time
   }
-  const parts = await Promise.all([osa(calendarScript(true), n), fixed.text]);
-  return parts.map((p) => p.trim()).filter(Boolean).join('\n') || 'No events.';
+  const own = await ownRead;
+  // The subscribed ones get at most 2.5 s more; they keep loading in the background (and were read at start-up) for the next question.
+  const other = fixed ? await Promise.race([fixed.text.catch(() => ''), new Promise((r) => setTimeout(() => r(null), 2500).unref?.())]) : '';
+  const text = [own, other || ''].map((p) => p.trim()).filter(Boolean).join('\n') || 'No events.';
+  if (!fixed) return `${text}\n(Holiday, birthday and other subscribed calendars are only checked for today and tomorrow: a longer range takes over a minute.)`;
+  return other === null ? `${text}\n(Holiday and birthday calendars are still loading; ask again in a minute to include them.)` : text;
 }
 
 // iCloud once removed a reminder a few seconds after Reminders had accepted it. So look for it again a little later; if it is gone,
@@ -114,6 +122,44 @@ function keepReminder(name, id, make, { wait = 4000, check = reminderExists } = 
     later(async () => { if (!again || !(await check(again))) events.emit('announce', `Sorry, ${process.env.JARVIS_USER_NAME || 'sir'}: your reminder "${name}" did not stay in Reminders. Please add it in the Reminders app.`); });
   });
 }
+
+// ---- Events Jarvis added, newest last, kept across restarts (so "delete the one I just added" still works after a restart). ----
+const addedFile = () => process.env.JARVIS_ADDED_EVENTS_FILE || path.join(os.homedir(), 'Library/Application Support/JARVIS/added-events.json');
+const loadAdded = () => { try { const a = JSON.parse(fs.readFileSync(addedFile(), 'utf8')); return Array.isArray(a) ? a : []; } catch { return []; } };
+const saveAdded = (list) => { try { fs.mkdirSync(path.dirname(addedFile()), { recursive: true, mode: 0o700 }); fs.writeFileSync(addedFile(), JSON.stringify(list.slice(-20)), { mode: 0o600 }); } catch { /* best effort */ } };
+// 1 = the last event added, 2 = the one before it ("the previous one").
+const pickAdded = (list, recent) => (recent >= 1 ? list[list.length - Math.round(recent)] : undefined);
+const durationWords = (m) => { const h = Math.floor(m / 60), r = m % 60; return [h ? `${h} hour${h === 1 ? '' : 's'}` : '', r ? `${r} minute${r === 1 ? '' : 's'}` : ''].filter(Boolean).join(' '); };
+const describeEvent = (e) => `“${e.title}”, ${spokenTime(new Date(e.start))}, ${durationWords(e.minutes)}`;
+// Events in your own calendars whose title contains `name`, on `day` (YYYY-MM-DD) or from today for 30 days: [{ uid, title, start, minutes, cal }]
+async function findEventsNamed(name, day) {
+  const from = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T00:00`) : new Date(new Date().setHours(0, 0, 0, 0));
+  const days = day ? 1 : 30, now = Date.now();
+  const out = await osa(`on run argv
+set n to current date
+set s to n + (item 2 of argv as integer)
+set e to s + (item 3 of argv as integer) * days
+set sep to ASCII character 9
+set out to ""
+tell application "Calendar"
+  repeat with c in calendars
+    if writable of c then
+      repeat with ev in (every event of c whose summary contains (item 1 of argv) and start date ≥ s and start date < e)
+        set out to out & (summary of ev) & sep & (uid of ev) & sep & ((start date of ev) - n) & sep & (((end date of ev) - (start date of ev)) div 60) & sep & (name of c) & linefeed
+      end repeat
+    end if
+  end repeat
+end tell
+return out
+end run`, name, String(Math.round((from.getTime() - now) / 1000)), String(days));
+  return out.split('\n').filter((l) => l.includes('\t')).map((l) => { const [title, uid, secs, minutes, cal] = l.split('\t'); return { title, uid, start: now + Number(secs) * 1000, minutes: Number(minutes), cal }; });
+}
+const findEventByUid = async (uid) => (await osa(`on run argv\ntell application "Calendar"
+  repeat with c in calendars
+    if (count of (every event of c whose uid is (item 1 of argv))) > 0 then return "yes"
+  end repeat
+end tell
+return "no"\nend run`, uid).catch(() => 'yes')) === 'yes';
 
 // ---- Meeting heads-up: a few minutes before an event in your own calendars, Jarvis says so (as a notification during a call). ----
 // Timed events (not all-day ones) starting within `minutes`, in calendars you can write to: [{ title, start }] with start in ms.
@@ -345,13 +391,52 @@ end tell`)) || 'No open reminders.',
       const when = localTime(start);
       const length = Math.round(Number(minutes) || 60);
       if (!(length >= 5 && length <= 24 * 60)) throw new Error('An event can last from 5 minutes to a day.');
-      const cal = await osa(`on run argv\n${AS_DATE}\nset e to d + (item 6 of argv as integer) * minutes
+      const [cal, uid] = (await osa(`on run argv\n${AS_DATE}\nset e to d + (item 6 of argv as integer) * minutes
 tell application "Calendar"
   set cal to first calendar whose writable is true
-  make new event at end of events of cal with properties {summary:(item 1 of argv), start date:d, end date:e}
-  return name of cal
-end tell\nend run`, name, ...when.args, String(length));
-      return `Event added to the ${cal} calendar: ${name}, ${spokenTime(when.date)}, ${length} minutes.`;
+  set ev to make new event at end of events of cal with properties {summary:(item 1 of argv), start date:d, end date:e}
+  return (name of cal) & (ASCII character 9) & (uid of ev)
+end tell\nend run`, name, ...when.args, String(length))).split('\t');
+      if (uid) saveAdded([...loadAdded(), { uid, title: name, start: when.date.getTime(), minutes: length, cal }]);
+      return `Event added to the ${cal} calendar: ${name}, ${spokenTime(when.date)}, ${durationWords(length)}.`;
+    },
+  },
+  delete_calendar_event: {
+    def: fn('delete_calendar_event', 'Delete an event from the Calendar app. It always asks the user first, naming the event, its day, time and length. For an event Jarvis added: "delete the one I just added" / "the last one" -> recent 1, "delete the previous one" / "the one before" -> recent 2. Otherwise give its title, and its day when the user says one.',
+      { recent: { type: 'number', description: '1 = the event Jarvis added last, 2 = the one before it' }, title: { type: 'string' }, day: { type: 'string', description: 'YYYY-MM-DD, only if the user gave a day' } }),
+    run: async ({ recent, title, day }) => {
+      let target;
+      if (Number(recent) >= 1) {
+        const list = loadAdded();
+        target = pickAdded(list, Number(recent));
+        if (!target) throw new Error(list.length ? `I have only added ${list.length} event${list.length === 1 ? '' : 's'}, so there is no number ${Math.round(Number(recent))} to delete.` : 'I have not added any events I could delete. Ask the user which event, by name.');
+        if (!(await findEventByUid(target.uid))) { saveAdded(loadAdded().filter((e) => e.uid !== target.uid)); throw new Error(`"${target.title}" is no longer in your calendar, so there is nothing to delete.`); }
+      } else {
+        const name = String(title || '').trim();
+        if (!name) throw new Error('Which event? Ask the user for its name, or whether they mean the one Jarvis added last.');
+        const hits = await findEventsNamed(name, day);
+        if (!hits.length) throw new Error(`I found no event called "${name}"${day ? ` on ${day}` : ' in the next 30 days'}.`);
+        const same = hits.every((h) => h.title === hits[0].title && h.start === hits[0].start && h.minutes === hits[0].minutes);
+        if (hits.length > 1 && !same) throw new Error(`Several events match: ${hits.slice(0, 5).map(describeEvent).join('; ')}. Ask the user which one.`);
+        const added = loadAdded();
+        target = [...hits].sort((a, b) => added.findIndex((e) => e.uid === b.uid) - added.findIndex((e) => e.uid === a.uid))[0]; // identical copies: the one added last
+      }
+      return control.confirm(`Delete ${describeEvent(target)}.`, async () => {
+        const gone = await osa(`on run argv\ntell application "Calendar"
+  repeat with c in calendars
+    if writable of c then
+      set hits to (every event of c whose uid is (item 1 of argv))
+      if (count of hits) > 0 then
+        delete item 1 of hits
+        return "deleted"
+      end if
+    end if
+  end repeat
+end tell
+return "missing"\nend run`, target.uid);
+        saveAdded(loadAdded().filter((e) => e.uid !== target.uid));
+        return gone === 'deleted' ? `Deleted ${target.title}.` : `${target.title} was already gone.`;
+      }, async () => `calendar|${target.uid}`, `Delete “${target.title}”, ${spokenTime(new Date(target.start))}, ${durationWords(target.minutes)}${target.cal ? `, from your ${target.cal} calendar` : ''}?`);
     },
   },
   gmail_unread: {
@@ -537,4 +622,4 @@ async function runTool(name, args) {
   }
 }
 
-module.exports = { startMeetingNotices, dueNotices, eventsStartingSoon, keepReminder, localTime, pickShortcut, RISKY_SHORTCUT, browser, definitions, definitionsFor, groupsFor, GROUPS, isReadOnly, runTool, takePending: control.takePending, events };
+module.exports = { pickAdded, durationWords, startMeetingNotices, dueNotices, eventsStartingSoon, keepReminder, localTime, pickShortcut, RISKY_SHORTCUT, browser, definitions, definitionsFor, groupsFor, GROUPS, isReadOnly, runTool, takePending: control.takePending, events };

@@ -875,6 +875,25 @@ const runWith = (c, name, args) => c.tools[name].run(args).then((r) => r, (e) =>
       assert.match(said[0] || '', /"Pay rent" did not stay in Reminders/);
       T.events.off('announce', onAnnounce);
     }
+    // Deleting events Jarvis added: 1 = the last one, 2 = the one before ("the previous one").
+    const added = [{ uid: 'a', title: 'Standup' }, { uid: 'b', title: 'Review (wrong length)' }, { uid: 'c', title: 'Review' }];
+    assert.strictEqual(T.pickAdded(added, 1).uid, 'c');
+    assert.strictEqual(T.pickAdded(added, 2).uid, 'b', '"the previous one" is the one added before the last');
+    assert.strictEqual(T.pickAdded(added, 4), undefined);
+    assert.strictEqual(T.pickAdded([], 1), undefined);
+    assert.strictEqual(T.durationWords(60), '1 hour');
+    assert.strictEqual(T.durationWords(90), '1 hour 30 minutes');
+    assert.strictEqual(T.durationWords(25), '25 minutes');
+    {
+      const { message } = require('./scripts/claude-done');
+      const now = 100000;
+      assert.strictEqual(message({ hook_event_name: 'Stop', cwd: '/x/jarvis' }, now - 30000, now), 'Claude has finished the task in jarvis, sir.');
+      assert.strictEqual(message({ hook_event_name: 'Stop' }, now - 5000, now), '', 'a quick answer is not announced');
+      assert.strictEqual(message({ hook_event_name: 'Stop' }, 0, now), '', 'no prompt seen: say nothing');
+      assert.strictEqual(message({ hook_event_name: 'Stop', stop_hook_active: true }, now - 30000, now), '');
+      assert.match(message({ hook_event_name: 'Notification', notification_type: 'permission_prompt' }), /needs your permission/);
+      assert.strictEqual(message({ hook_event_name: 'Notification', notification_type: 'idle_prompt' }), '', 'Stop already said it');
+    }
     // Shortcuts: exact name, the only partial match, or ask; risky-sounding ones wait for a yes.
     const names = ['Good Night', 'Good Morning', 'Send ETA to Maa', 'Focus Work'];
     assert.strictEqual(T.pickShortcut('good night', names).name, 'Good Night');

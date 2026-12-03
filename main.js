@@ -13,6 +13,7 @@ const { events, browser, runTool, startMeetingNotices } = require('./tools');
 const speech = require('./speak');
 const audioctx = require('./audioctx');
 const { cleanDictation, pasteText } = require('./dictate');
+const { queueFile } = require('./scripts/claude-done');
 
 try { process.loadEnvFile(path.join(__dirname, '.env')); } catch { /* no .env yet; handled in handleAudio */ }
 
@@ -223,6 +224,23 @@ async function announce(text, tries = 0) {
   if (mine === turn) send({ state: 'idle' });
 }
 
+// Claude Code's hooks (scripts/claude-done.js) add a line when a task finishes or needs you; say each new line.
+function watchClaude() {
+  const file = queueFile();
+  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, ''); } catch (e) { return console.error(`[claude] ${e.message}`); }
+  let at = 0;
+  fs.watchFile(file, { interval: 1000 }, (cur) => {
+    if (cur.size < at) at = 0;
+    if (cur.size === at) return;
+    const fd = fs.openSync(file, 'r');
+    const b = Buffer.alloc(cur.size - at);
+    fs.readSync(fd, b, 0, b.length, at);
+    fs.closeSync(fd);
+    at = cur.size;
+    for (const line of b.toString().split('\n').map((s) => s.trim()).filter(Boolean)) announce(line);
+  });
+}
+
 // Dictation: speech to text, pasted into the app in front. The brain and its tools are not involved.
 async function handleDictation(buf) {
   try {
@@ -273,6 +291,7 @@ if (gotLock) app.whenReady().then(async () => {
   setTimeout(() => execFile('pgrep', ['-x', 'Calendar'], (err) => { if (!err) runTool('calendar_events', { days: 1 }); }), 20000).unref?.();
   events.on('announce', (text) => announce(text));
   startMeetingNotices(); // "Your standup starts in 5 minutes, sir."
+  watchClaude();
   ipcMain.on('listen-start', () => {
     browser.noteFront(); turn++; busy = true; speech.stop(); cancel(); wakeListening(false); cue('Tink');
     // Something is playing out loud: lower it while the command is spoken, so it is not part of what is heard.
