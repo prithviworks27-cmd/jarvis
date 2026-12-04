@@ -96,4 +96,4 @@ async function route(raw, ctx = {}) {
   return null;
 }
 
-module.exports = { route, normalise, installedApps, exactApp };
+module.exports = { route };

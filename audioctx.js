@@ -105,4 +105,4 @@ function ducker({ getVolume = () => osa('output volume of (get volume settings)'
   };
 }
 
-module.exports = { classify, monitor, speakNow, ducker, isOther };
+module.exports = { classify, monitor, speakNow, ducker };

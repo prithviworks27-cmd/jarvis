@@ -622,4 +622,4 @@ async function runTool(name, args) {
   }
 }
 
-module.exports = { pickAdded, durationWords, startMeetingNotices, dueNotices, eventsStartingSoon, keepReminder, localTime, pickShortcut, RISKY_SHORTCUT, browser, definitions, definitionsFor, groupsFor, GROUPS, isReadOnly, runTool, takePending: control.takePending, events };
+module.exports = { pickAdded, durationWords, startMeetingNotices, dueNotices, keepReminder, localTime, pickShortcut, RISKY_SHORTCUT, browser, definitions, definitionsFor, groupsFor, GROUPS, isReadOnly, runTool, takePending: control.takePending, events };

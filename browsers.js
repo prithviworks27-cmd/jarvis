@@ -11,7 +11,6 @@ const canonical = (name) => {
   return BROWSERS.find((b) => b.toLowerCase() === String(name || '').toLowerCase()) || SAID[n] || null;
 };
 const isBrowser = (app) => !!canonical(app);
-const isChromium = (b) => CHROMIUM.includes(b);
 
 const words = (s) => String(s || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const STOP = new Set(['my', 'the', 'a', 'an', 'to', 'tab', 'tabs', 'in', 'on', 'of', 'page', 'website', 'site', 'switch', 'go', 'open', 'back', 'browser', 'window', 'wala', 'vala', 'pe', 'par', 'ka', 'ki', ...Object.keys(SAID).flatMap(words)]);

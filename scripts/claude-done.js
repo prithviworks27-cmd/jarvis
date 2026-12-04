@@ -45,4 +45,4 @@ if (require.main === module) {
   process.stdin.on('end', () => { try { main(raw); } catch { /* never block Claude */ } });
 }
 
-module.exports = { message, queueFile, MIN_SEC };
+module.exports = { message, queueFile };
