@@ -304,14 +304,17 @@ if (gotLock) app.whenReady().then(async () => {
   ipcMain.on('log', (_e, msg) => console.log(`${stamp()} [ui] ${String(msg).slice(0, 200)}`)); // the page's own notes for the log
   ipcMain.on('audio', (_e, buf, mode) => { restoreVolume(); setTimeout(resumeAec, 1500); cue('Pop'); return mode === 'dictate' ? handleDictation(buf) : handleAudio(buf); });
   ipcMain.on('interactive', (_e, on) => win.setIgnoreMouseEvents(!on, { forward: true }));
-  ipcMain.on('menu', () => Menu.buildFromTemplate([{ label: 'Quit JARVIS', click: () => app.quit() }]).popup({ window: win }));
+  // The menu opens under the pointer: a title sits there, so a held right-click or Control-click can't land on Quit.
+  ipcMain.on('menu', () => Menu.buildFromTemplate([{ label: 'JARVIS', enabled: false }, { type: 'separator' }, { label: 'Quit JARVIS', click: () => { console.log(`${stamp()} [app] quit from the menu`); app.quit(); } }]).popup({ window: win }));
 });
 
 app.on('will-quit', () => {
+  console.log(`${stamp()} [app] quitting`); // the menu line above, or a signal / closed window when it is missing
   audio.stop(); ducker.restore().catch(() => {});
   globalShortcut.unregisterAll(); speech.stop(); speech.shutdown(); helper?.kill();
   try { fs.writeSync(wakeCmd, 'quit\n'); } catch { /* not running */ }
   wakeEvents?.destroy();
   if (wakeDir) fs.rmSync(wakeDir, { recursive: true, force: true });
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { console.log(`${stamp()} [app] window closed`); app.quit(); });
+for (const sig of ['SIGTERM', 'SIGHUP', 'SIGINT']) process.on(sig, () => { console.log(`${stamp()} [app] stopped by ${sig}`); app.quit(); });
